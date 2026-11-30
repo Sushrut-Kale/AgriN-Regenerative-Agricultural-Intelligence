@@ -1221,3 +1221,23 @@
     display: none !important;
   }
 }
+.agrin-v3-page { background: #f7f7f2; color: #171814; }
+.agrin-v3-panel { border: 1px solid #dcdfd2; border-radius: .65rem; padding: clamp(1rem, 3vw, 1.75rem); background: #fff; }
+.agrin-mobile-nav { display: none; }
+.agrin-viewfinder { position: absolute; pointer-events: none; inset: 14%; border-radius: 12px; border: 2px solid #e7d927; mask: conic-gradient(at 32px 32px, transparent 75%, #000 0) 0 0 / calc(100% - 32px) calc(100% - 32px); }
+@media (prefers-reduced-motion: no-preference) {
+  .agrin-viewfinder { animation: agrin-viewfinder 2.5s ease-in-out infinite alternate; }
+}
+@keyframes agrin-viewfinder { to { opacity: .55; } }
+@media (prefers-color-scheme: dark) {
+  .agrin-v3-page { background: #182019; color: #f2f3e9; }
+  .agrin-v3-panel { background: #222b23; border-color: #414c41; }
+  .agrin-v3-panel .btn-agrin-outline { background: #f7f7f2; color: #183b2a; }
+}
+@media (max-width: 767px) {
+  body:has(.agrin-mobile-nav) { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom)); }
+  .agrin-mobile-nav { display: grid; position: fixed; inset: auto 0 0; z-index: 45; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .15rem; border-top: 1px solid #536448; padding: .35rem .25rem calc(.35rem + env(safe-area-inset-bottom)); background: #183b2a; color: #f7f7f2; }
+  .agrin-mobile-nav > a, .agrin-mobile-nav > button { display: flex; min-height: 3.2rem; align-items: center; justify-content: center; flex-direction: column; gap: .18rem; border-radius: .45rem; padding: .25rem; font-size: .66rem; line-height: 1.1; text-decoration: none; }
+  .agrin-mobile-nav > [aria-current="page"] { outline: 1px solid #abb891; outline-offset: -2px; }
+  .agrin-mobile-nav > .agrin-mobile-scan { background: #e7d927; color: #171814; font-weight: 800; }
+}

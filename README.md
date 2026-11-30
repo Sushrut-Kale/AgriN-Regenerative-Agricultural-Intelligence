@@ -193,3 +193,10 @@ See [TEST_RESULTS.md](TEST_RESULTS.md) and [SYSTEM_STATUS.md](SYSTEM_STATUS.md) 
 
 ## 8. License & Acknowledgments
 Released under the **MIT License**. Agronomic bounds, soil orders, and crop classifications are benchmarked against publications from the **Indian Council of Agricultural Research (ICAR)**, **Directorate of Economics and Statistics (DES)**, and the **Soil Health Card (SHC)** scheme, Government of India.
+
+
+## AgriN 3.0
+
+- [Architecture](docs/AGRIN_V3_ARCHITECTURE.md) and [repository audit](docs/AGRIN_V3_AUDIT.md)
+- [Deployment](docs/DEPLOYMENT.md), [API reference](docs/API_REFERENCE.md) and [Wokwi integration](docs/WOKWI_INTEGRATION.md)
+- [Vision training](docs/MODEL_TRAINING.md), [model card](docs/VISION_MODEL_CARD.md) and [validation](docs/FINAL_VALIDATION.md)

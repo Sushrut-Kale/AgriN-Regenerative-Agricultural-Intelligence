@@ -1,22 +1,28 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderNav from '../components/HeaderNav'
 import {
   ArrowLeft, Cpu, Key, Copy, Check, CheckCircle2,
   AlertCircle, ShieldCheck
 } from 'lucide-react'
 import { registerDevice } from '../services/api'
+import { useApp } from '../context/AppContext'
+import { getSavedFields } from '../services/fieldKeys'
 
 export default function DeviceRegistration() {
   const navigate = useNavigate()
+  const { sessionId } = useApp()
+  const [params] = useSearchParams()
+  const simulation = params.get('profile') === 'wokwi'
+  const workspaceField = getSavedFields().find(field => field.field_id === params.get('field'))
 
   const [formData, setFormData] = useState({
-    name: 'AgriSense-Field-01',
-    farm_id: 'farm-parbhani-01',
-    field_id: 'field-cotton-north',
-    hardware_profile: 'ESP32-DevKit-V1-Standard',
-    firmware_version: '1.0.0',
-    wifi_ssid: 'AgriNet-Farm-WiFi',
+    name: simulation ? 'AgriSense Wokwi' : 'AgriSense-Field-01',
+    farm_id: workspaceField?.farm_id || sessionId || '',
+    field_id: workspaceField?.field_id || '',
+    hardware_profile: simulation ? 'WOKWI_SIMULATION' : 'ESP32-DevKit-V1-Standard',
+    firmware_version: simulation ? '3.0.0' : '1.0.0',
+    wifi_ssid: simulation ? 'Wokwi-GUEST' : '',
   })
 
   const [submitting, setSubmitting] = useState(false)
@@ -26,7 +32,12 @@ export default function DeviceRegistration() {
   const [copiedKey, setCopiedKey] = useState(false)
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value })
+    const { name, value } = e.target
+    setFormData(data => ({
+      ...data, [name]: value,
+      ...(name === 'hardware_profile' && value === 'WOKWI_SIMULATION'
+        ? { firmware_version: '3.0.0', wifi_ssid: 'Wokwi-GUEST' } : {}),
+    }))
   }
 
   const handleSubmit = async (e) => {
@@ -35,11 +46,13 @@ export default function DeviceRegistration() {
     setError(null)
 
     try {
-      const resp = await registerDevice(formData)
+      const fieldToken = getSavedFields().find(field => field.field_id === formData.field_id)?.field_token
+      const resp = await registerDevice(formData, fieldToken)
       const registered = resp.data || resp
       setResult(registered)
       try {
         const existing = JSON.parse(localStorage.getItem('agrin_registered_devices') || '[]')
+        sessionStorage.setItem(`agrin_device_token:${registered.device_id}`, registered.api_key)
         const entry = {
           device_id: registered.device_id,
           name: registered.name,
@@ -168,6 +181,7 @@ export default function DeviceRegistration() {
                   onChange={handleChange}
                   className="farm-input"
                 >
+                  <option value="WOKWI_SIMULATION">Wokwi simulation</option>
                   <option value="ESP32-DevKit-V1-Standard">ESP32 DevKit V1 (Standard Sensor BOM)</option>
                   <option value="ESP32-S3-Cellular">ESP32-S3 + SIM7080G (Cellular / NB-IoT)</option>
                   <option value="ESP32-LoRaWAN">ESP32 + SX1262 (LoRaWAN 868/915 MHz)</option>

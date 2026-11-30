@@ -196,3 +196,43 @@ def compute_irrigation_advisory(
         "rationale": rationale,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+
+
+def calculate_field_water_balance(
+    *, moisture, soil_type, et0_mm, rainfall_mm, kc, effective_fraction, efficiency, hectares,
+):
+    """Forecast replenishment over the supplied period, conditional on measured soil moisture."""
+    inputs = {
+        "soil_moisture": moisture, "soil_type": soil_type, "et0_mm": et0_mm,
+        "forecast_rainfall_mm": rainfall_mm, "crop_coefficient": kc,
+        "effective_rain_fraction": effective_fraction, "application_efficiency": efficiency,
+        "area_hectares": hectares,
+    }
+    missing = [key for key, value in inputs.items() if value is None]
+    if soil_type is not None and soil_type not in SOIL_HYDROLOGY_PROPERTIES:
+        missing.append("supported_soil_texture")
+    result = {
+        "inputs": inputs, "missing": missing,
+        "sources": ["https://www.fao.org/4/x0490e/x0490e00.htm", "https://open-meteo.com/en/docs"],
+    }
+    if missing:
+        return {**result, "status": "INSUFFICIENT_DATA"}
+    etc = kc * et0_mm
+    effective_rain = rainfall_mm * effective_fraction
+    replenishment = max(0, etc - effective_rain)
+    soil = SOIL_HYDROLOGY_PROPERTIES[soil_type]
+    if moisture >= soil["fc"]:
+        status = "EXCESS_MOISTURE_RISK"
+    elif replenishment == 0 and effective_rain > 0:
+        status = "DELAY_FOR_RAIN"
+    elif moisture <= soil["pwp"] + (soil["fc"] - soil["pwp"]) / 2 and replenishment > 0:
+        status = "IRRIGATION_MAY_BE_NEEDED"
+    else:
+        status = "MONITOR_ONLY"
+    applied = replenishment / efficiency if status == "IRRIGATION_MAY_BE_NEEDED" else 0
+    return {
+        **result, "status": status, "crop_evapotranspiration_mm": round(etc, 2),
+        "effective_rainfall_mm": round(effective_rain, 2), "gross_application_mm": round(applied, 2),
+        "water_volume_liters": round(applied * hectares * 10_000),
+        "assumptions": ["Uses texture-based field capacity and a 50% depletion trigger.", "Forecast replenishment excludes any existing root-zone deficit."],
+    }

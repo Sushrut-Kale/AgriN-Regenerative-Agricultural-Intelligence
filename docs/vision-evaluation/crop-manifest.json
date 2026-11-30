@@ -1,0 +1,44 @@
+{
+  "task": "crop",
+  "version": "plantvillage-pilot-v1-crop",
+  "input_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "labels": [
+    {
+      "crop": "maize",
+      "scientific_name": "Zea mays"
+    },
+    {
+      "crop": "potato",
+      "scientific_name": "Solanum tuberosum"
+    },
+    {
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    }
+  ],
+  "temperature": 0.28135883808135986,
+  "threshold": 0.7,
+  "sha256": "affc42da5309f69cc64b0a13785e7d513eb9f690686a108cea375098a0ae1f41",
+  "dataset": {
+    "id": "mohanty/PlantVillage",
+    "revision": "9e97599868962bd0079b8db4b7f1efa9185fa1e7",
+    "license": "CC-BY-SA-3.0"
+  },
+  "training": {
+    "epochs": 6,
+    "seed": 42,
+    "device": "mps",
+    "max_per_condition": 48,
+    "frozen_backbone": true
+  }
+}

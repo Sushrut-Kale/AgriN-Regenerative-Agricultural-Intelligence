@@ -11,7 +11,7 @@
 struct DeviceConfig {
     // Device Identity & Association
     std::string device_id = "agrisense-dev-001";
-    std::string api_key = "agrisense_sec_default";
+    std::string api_key = "";
     std::string farm_id = "farm-parbhani-01";
     std::string field_id = "field-cotton-north";
     std::string device_name = "AgriSense-Field-Probe";

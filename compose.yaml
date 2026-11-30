@@ -1,0 +1,50 @@
+services:
+  backend:
+    build: .
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////var/lib/agrin/agrin.db}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      VISION_MODEL_DIR: /vision
+    volumes:
+      - sqlite:/var/lib/agrin
+      - ${VISION_ARTIFACT_PATH:-./ml/vision/artifacts}:/vision:ro
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  frontend:
+    image: node:24-alpine
+    working_dir: /workspace
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    environment:
+      AGRIN_API_PROXY_TARGET: http://backend:8000
+      VITE_API_BASE_URL: /api
+    volumes:
+      - ./frontend:/workspace
+      - node_modules:/workspace/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: agrin
+      POSTGRES_DB: agrin
+      POSTGRES_PASSWORD: ${AGRIN_DB_PASSWORD:-agrin_local_only}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agrin"]
+      interval: 8s
+      timeout: 5s
+      retries: 5
+volumes:
+  sqlite:
+  postgres:
+  node_modules:

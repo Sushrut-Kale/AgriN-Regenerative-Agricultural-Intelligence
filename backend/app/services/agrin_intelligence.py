@@ -192,7 +192,7 @@ def run_full_agricultural_intelligence(
             subsystem_statuses["weather"] = "FAILED"
             pipeline_errors.append({"subsystem": "weather", "error": str(forecast_err)})
             weather_info = {
-                "temperature": resolved_inputs.get("temperature") if "resolved_inputs" in locals() else farm_data.get("temperature"),
+                "temperature": farm_data.get("temperature"),
                 "humidity": farm_data.get("humidity"),
                 "rainfall": farm_data.get("rainfall"),
                 "source": "Unavailable (No live or climatology data)",

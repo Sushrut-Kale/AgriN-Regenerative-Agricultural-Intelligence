@@ -10,7 +10,7 @@ are rejected at the API boundary.
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
@@ -89,7 +89,7 @@ SENSOR_VALID_RANGES: Dict[str, tuple] = {
 # ── Device Registration ────────────────────────────────────────────────────────
 
 class DeviceRegistrationRequest(BaseModel):
-    farm_id:          str  = Field(..., description="Farm/session UUID this device belongs to")
+    farm_id:          str  = Field(..., min_length=1, max_length=36, description="Farm/session UUID this device belongs to")
     field_id:         Optional[str] = Field(None, description="Field UUID (if already created)")
     name:             str  = Field(..., min_length=1, max_length=255)
     description:      Optional[str] = None
@@ -113,13 +113,36 @@ class DeviceRegistrationResponse(BaseModel):
 # ── Field ──────────────────────────────────────────────────────────────────────
 
 class FieldCreateRequest(BaseModel):
-    farm_id:        str   = Field(..., description="Farm/session UUID")
+    farm_id:        str   = Field(..., min_length=1, max_length=36, description="Farm/session UUID")
     name:           str   = Field(..., min_length=1, max_length=255)
     area_hectares:  Optional[float] = Field(None, ge=0.01, le=100_000)
     location_lat:   Optional[float] = Field(None, ge=-90.0,  le=90.0)
     location_lon:   Optional[float] = Field(None, ge=-180.0, le=180.0)
     soil_type:      Optional[str] = None
     irrigation_type: Optional[str] = None
+    current_crop: Optional[str] = Field(None, max_length=100)
+    growth_stage: Optional[str] = Field(None, max_length=100)
+    boundary_geojson: Optional[Dict[str, Any]] = None
+
+    @field_validator("boundary_geojson")
+    @classmethod
+    def valid_boundary(cls, geometry):
+        if geometry is None:
+            return None
+        rings = geometry.get("coordinates")
+        if geometry.get("type") != "Polygon" or not isinstance(rings, list) or not 1 <= len(rings) <= 20:
+            raise ValueError("Use a GeoJSON Polygon")
+        for ring in rings:
+            if not isinstance(ring, list) or not 4 <= len(ring) <= 1000 or ring[0] != ring[-1]:
+                raise ValueError("Polygon rings must be closed and contain 4–1000 positions")
+            for point in ring:
+                if (
+                    not isinstance(point, list) or len(point) != 2
+                    or any(type(value) not in (int, float) for value in point)
+                    or not -180 <= point[0] <= 180 or not -90 <= point[1] <= 90
+                ):
+                    raise ValueError("Each position must contain valid longitude and latitude")
+        return {"type": "Polygon", "coordinates": rings}
 
 
 class FieldResponse(BaseModel):
@@ -135,6 +158,10 @@ class FieldResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class FieldRegistrationResponse(FieldResponse):
+    field_token: str
 
 
 # ── Sensor Config ──────────────────────────────────────────────────────────────
@@ -249,7 +276,7 @@ class TelemetryIngestRequest(BaseModel):
         """Deterministic SHA-256 for deduplication."""
         payload = {
             "device_id":       self.device_id,
-            "timestamp":       self.timestamp.isoformat(),
+            "timestamp":       self.timestamp.astimezone(timezone.utc).isoformat() if self.timestamp.tzinfo else self.timestamp.replace(tzinfo=timezone.utc).isoformat(),
             "sequence_number": self.sequence_number,
         }
         return hashlib.sha256(
@@ -304,6 +331,7 @@ class DeviceStatusResponse(BaseModel):
     signal_quality:   Optional[float]
     created_at:       datetime
     last_seen_at:     Optional[datetime]
+    last_heartbeat_at: Optional[datetime] = None
     sensor_count:     int = 0
 
     class Config:
@@ -331,6 +359,11 @@ class TelemetryRecordSchema(BaseModel):
     processing_status:  ProcessingStatus
     measurements:       Optional[List[Dict[str, Any]]]
     device_diagnostics: Optional[Dict[str, Any]]
+
+    @field_validator("timestamp", "received_at")
+    @classmethod
+    def serialize_as_utc(cls, value: datetime):
+        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
     class Config:
         from_attributes = True

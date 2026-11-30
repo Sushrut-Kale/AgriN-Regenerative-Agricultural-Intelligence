@@ -1,0 +1,14 @@
+{
+  "id": "/crop-scanner",
+  "name": "AgriN AgriScan",
+  "short_name": "AgriScan",
+  "start_url": "/crop-scanner",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f7f2",
+  "theme_color": "#183b2a",
+  "icons": [
+    { "src": "/scanner-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/scanner-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useLanguage } from '../context/LanguageContext'
 import { createField } from '../services/api'
+import { rememberField } from '../services/fieldKeys'
 import { X, Sprout, CheckCircle2, AlertCircle, Droplets, Mountain } from 'lucide-react'
 
 export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, defaultFarmId = 'farm-parbhani-01' }) {
@@ -11,18 +12,19 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
   const [error, setError] = useState(null)
 
   const [formData, setFormData] = useState({
-    farm_id: defaultFarmId,
     name: '',
-    area_hectares: 2.0,
+    area_hectares: '',
     land_ownership: 'owned',
-    soil_type: 'black',
-    current_crop: 'Cotton',
-    previous_crop: 'Soybean',
+    soil_type: '',
+    current_crop: '',
+    previous_crop: '',
+    growth_stage: '',
+    boundary_geojson: '',
     season: 'kharif',
-    irrigation_type: 'drip',
+    irrigation_type: '',
     soil_data_method: 'manual',
-    location_lat: 19.26,
-    location_lon: 76.78
+    location_lat: '',
+    location_lon: ''
   })
 
   if (!isOpen) return null
@@ -37,15 +39,19 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
     setError(null)
     try {
       const payload = {
-        farm_id: formData.farm_id,
-        name: formData.name || 'Field ' + Math.floor(Math.random() * 900 + 100),
-        area_hectares: parseFloat(formData.area_hectares) || 1.5,
-        location_lat: formData.location_lat,
-        location_lon: formData.location_lon,
-        soil_type: formData.soil_type,
-        irrigation_type: formData.irrigation_type
+        farm_id: defaultFarmId,
+        name: formData.name.trim(),
+        area_hectares: formData.area_hectares ? Number(formData.area_hectares) : null,
+        location_lat: formData.location_lat === '' ? null : Number(formData.location_lat),
+        location_lon: formData.location_lon === '' ? null : Number(formData.location_lon),
+        soil_type: formData.soil_type || null,
+        irrigation_type: formData.irrigation_type || null,
+        current_crop: formData.current_crop || null,
+        growth_stage: formData.growth_stage || null,
+        boundary_geojson: formData.boundary_geojson.trim() ? JSON.parse(formData.boundary_geojson) : null,
       }
       const res = await createField(payload)
+      rememberField(res)
       setSuccess(true)
       setTimeout(() => {
         if (onFieldCreated) onFieldCreated(res)
@@ -120,7 +126,7 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-center flex flex-col items-center gap-2">
               <CheckCircle2 size={32} className="text-emerald-600 animate-bounce" />
               <p className="font-bold">Field Registered Successfully!</p>
-              <p className="text-xs text-emerald-700">Linking plot boundaries and telemetry sensors...</p>
+
             </div>
           )}
 
@@ -170,12 +176,15 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
                 </div>
               </div>
 
-              <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100 flex items-start gap-2.5 text-xs text-emerald-900">
-                <Mountain size={16} className="text-emerald-700 mt-0.5 shrink-0" />
-                <span>
-                  <strong>Tip:</strong> You can enter approximate boundaries now. Satellite Sentinel-2 resolution will calibrate vegetation index automatically.
-                </span>
+              <div className="grid grid-cols-2 gap-3">
+                {['lat', 'lon'].map(axis => <label className="grid gap-1 text-xs font-bold" key={axis}>
+                  {t('field_' + axis)}
+                  <input type="number" step="any" className="farm-input" value={formData['location_' + axis]} onChange={event => handleChange('location_' + axis, event.target.value)} />
+                </label>)}
               </div>
+              <label className="grid gap-1 text-xs font-bold">{t('field_boundary')}
+                <textarea className="farm-input font-mono" rows={2} value={formData.boundary_geojson} onChange={event => handleChange('boundary_geojson', event.target.value)} />
+              </label>
             </div>
           )}
 
@@ -225,6 +234,9 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
                   />
                 </div>
               </div>
+              <label className="grid gap-1 text-xs font-bold">{t('field_stage')}
+                <input type="text" className="farm-input" value={formData.growth_stage} onChange={event => handleChange('growth_stage', event.target.value)} />
+              </label>
             </div>
           )}
 
@@ -240,6 +252,7 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
                     onChange={e => handleChange('soil_type', e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-600 text-sm bg-white"
                   >
+                    <option value="">—</option>
                     <option value="black">Black Soil / Regur</option>
                     <option value="alluvial">Alluvial Soil</option>
                     <option value="red_loam">Red & Yellow Soil</option>
@@ -257,6 +270,7 @@ export default function AddYourFieldModal({ isOpen, onClose, onFieldCreated, def
                     onChange={e => handleChange('irrigation_type', e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-600 text-sm bg-white"
                   >
+                    <option value="">—</option>
                     <option value="drip">Drip Irrigation</option>
                     <option value="sprinkler">Sprinkler Irrigation</option>
                     <option value="flood">Flood / Furrow</option>

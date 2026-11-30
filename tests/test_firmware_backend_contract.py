@@ -46,7 +46,7 @@ def contract_test_device():
     registered_id = data["device_id"]
 
     db.close()
-    return {"device_id": registered_id, "farm_id": farm_id}
+    return {"device_id": registered_id, "farm_id": farm_id, "api_key": data["api_key"]}
 
 
 def test_firmware_telemetry_payload_contract_success(contract_test_device):
@@ -60,7 +60,6 @@ def test_firmware_telemetry_payload_contract_success(contract_test_device):
     firmware_payload = {
         "device_id": dev["device_id"],
         "farm_id": dev["farm_id"],
-        "field_id": "field-cotton-north",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "sequence_number": 1,
         "firmware_version": "2.0.0",
@@ -125,10 +124,7 @@ def test_firmware_telemetry_payload_contract_success(contract_test_device):
         }
     }
 
-    headers = {
-        "X-Device-ID": dev["device_id"],
-        "X-API-Key": "agrisense_sec_default"
-    }
+    headers = {"X-Device-Token": dev["api_key"]}
 
     resp = client.post("/api/telemetry/ingest", json=firmware_payload, headers=headers)
     assert resp.status_code == 201, f"Ingestion failed: {resp.text}"
@@ -162,12 +158,12 @@ def test_firmware_telemetry_duplicate_rejection(contract_test_device):
     }
 
     # First transmission
-    resp1 = client.post("/api/telemetry/ingest", json=payload)
+    resp1 = client.post("/api/telemetry/ingest", json=payload, headers={"X-Device-Token": dev["api_key"]})
     assert resp1.status_code == 201
     assert resp1.json()["status"] in ("SUCCESS", "PROCESSED")
 
     # Identical replay transmission
-    resp2 = client.post("/api/telemetry/ingest", json=payload)
+    resp2 = client.post("/api/telemetry/ingest", json=payload, headers={"X-Device-Token": dev["api_key"]})
     assert resp2.status_code == 201
     assert resp2.json()["status"] == "DUPLICATE"
 
@@ -197,7 +193,7 @@ def test_firmware_heartbeat_payload_contract(contract_test_device):
     }
 
     url = f"/api/devices/{dev['device_id']}/heartbeat"
-    resp = client.post(url, json=heartbeat_payload)
+    resp = client.post(url, json=heartbeat_payload, headers={"X-Device-Token": dev["api_key"]})
     assert resp.status_code == 201, f"Heartbeat failed: {resp.text}"
     data = resp.json()
     assert data["device_id"] == dev["device_id"]
@@ -231,5 +227,5 @@ def test_firmware_mixed_provenance_rejected(contract_test_device):
         ]
     }
 
-    resp = client.post("/api/telemetry/ingest", json=invalid_payload)
+    resp = client.post("/api/telemetry/ingest", json=invalid_payload, headers={"X-Device-Token": dev["api_key"]})
     assert resp.status_code == 422

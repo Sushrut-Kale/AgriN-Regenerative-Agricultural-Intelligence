@@ -54,13 +54,13 @@ def e2e_farm_setup():
         "firmware_version": "2.1.0",
         "hardware_profile": "ESP32-DevKit-V1-Standard"
     }
-    dev_resp = client.post("/api/devices/register", json=device_payload)
+    dev_resp = client.post("/api/devices/register", json=device_payload, headers={"X-Field-Token": field_data["field_token"]})
     assert dev_resp.status_code == 201, f"Device registration failed: {dev_resp.text}"
     dev_data = dev_resp.json()
     device_id = dev_data["device_id"]
 
     db.close()
-    return {"farm_id": farm_id, "field_id": field_id, "device_id": device_id}
+    return {"farm_id": farm_id, "field_id": field_id, "device_id": device_id, "api_key": dev_data["api_key"]}
 
 
 def test_complete_telemetry_lifecycle(e2e_farm_setup):
@@ -140,7 +140,7 @@ def test_complete_telemetry_lifecycle(e2e_farm_setup):
     }
 
     # Ingestion via API
-    headers = {"X-Device-ID": device_id, "X-API-Key": "agrisense_sec_default"}
+    headers = {"X-Device-Token": setup["api_key"]}
     ingest_resp = client.post("/api/telemetry/ingest", json=telemetry_payload, headers=headers)
     assert ingest_resp.status_code == 201
     ingest_data = ingest_resp.json()
@@ -167,7 +167,7 @@ def test_complete_telemetry_lifecycle(e2e_farm_setup):
     assert moist_m.data_source == "SENSOR_MEASURED"
 
     # 3. Verify Latest Telemetry API endpoint
-    latest_resp = client.get(f"/api/telemetry/{device_id}/latest")
+    latest_resp = client.get(f"/api/telemetry/{device_id}/latest", headers=headers)
     assert latest_resp.status_code == 200
     latest_data = latest_resp.json()
     assert latest_data["device_id"] == device_id
@@ -175,7 +175,7 @@ def test_complete_telemetry_lifecycle(e2e_farm_setup):
     assert latest_moist["calibrated_value"] == 36.5
 
     # 4. Verify Historical Telemetry API endpoint
-    history_resp = client.get(f"/api/telemetry/{device_id}/history?page=1&page_size=10")
+    history_resp = client.get(f"/api/telemetry/{device_id}/history?page=1&page_size=10", headers=headers)
     assert history_resp.status_code == 200
     hist_data = history_resp.json()
     assert hist_data["total"] >= 1

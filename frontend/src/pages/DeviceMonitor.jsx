@@ -1,617 +1,272 @@
-import React, { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import * as Tabs from '@radix-ui/react-tabs'
+import { ExternalLink } from 'lucide-react'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import HeaderNav from '../components/HeaderNav'
 import { useLanguage } from '../context/LanguageContext'
-import {
-  ArrowLeft, Wifi, WifiOff, AlertTriangle, Battery, BatteryLow,
-  Thermometer, Droplets, FlaskConical, Zap, Leaf, RefreshCw,
-  Signal, Clock, Cpu, Radio, ShieldCheck, Terminal, ExternalLink
-} from 'lucide-react'
-import {
-  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid
-} from 'recharts'
-import SensorStatusBadge from '../components/SensorStatusBadge'
-import { getDeviceStatus, getLatestTelemetry, getTelemetryHistory } from '../services/api'
+import { getDeviceStatus, getLatestTelemetry, getTelemetryHistory, streamTelemetry, telemetryIngestURL } from '../services/api'
 
-// Calibrated Wokwi Virtual Lab Telemetry (matches firmware/wokwi/src/main_simulation.cpp)
-const WOKWI_LAB_DEVICE = {
-  device_id: 'wokwi-esp32-sim-01',
-  name: 'Wokwi ESP32 Virtual Lab',
-  status: 'ONLINE',
-  firmware_version: 'v2.4.0-wokwi',
-  battery_voltage: 3.30,
-  battery_percent: 100,
-  signal_rssi: -45,
-  signal_quality: 'EXCELLENT',
-  last_seen_at: new Date().toISOString(),
+const defaults = {
+  soil_moisture: { minimum: 0, maximum: 100, step: 1, unit: '%' },
+  soil_temperature: { minimum: -10, maximum: 60, step: 1, unit: '°C' },
+  soil_ph: { minimum: 3, maximum: 10, step: 0.1, unit: 'pH' },
+  soil_ec: { minimum: 0, maximum: 20, step: 0.1, unit: 'dS/m' },
 }
-
-const WOKWI_LAB_MEASUREMENTS = [
-  {
-    sensor_type: 'SOIL_MOISTURE',
-    parameter_name: 'Soil Moisture (Capacitive)',
-    calibrated_value: 41.8,
-    unit: '%',
-    data_source: 'SYNTHETIC',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'ADC 2340 / Dry 3150 / Wet 1420'
-  },
-  {
-    sensor_type: 'SOIL_TEMP',
-    parameter_name: 'Soil Temperature (DS18B20)',
-    calibrated_value: 27.4,
-    unit: '°C',
-    data_source: 'SYNTHETIC',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: '1-Wire GPIO 4 Calibrated'
-  },
-  {
-    sensor_type: 'SOIL_PH',
-    parameter_name: 'Soil pH (Analog Probe)',
-    calibrated_value: 7.1,
-    unit: 'pH',
-    data_source: 'SYNTHETIC',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'Buffers pH 4.01 @ 2.03V, pH 6.86 @ 1.50V'
-  },
-  {
-    sensor_type: 'SOIL_EC',
-    parameter_name: 'Electrical Conductivity',
-    calibrated_value: 0.38,
-    unit: 'dS/m',
-    data_source: 'SYNTHETIC',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'Standard KCl 1413 uS/cm @ 1.413V'
-  },
-  {
-    sensor_type: 'NITROGEN',
-    parameter_name: 'Nitrogen (N) - Estimated',
-    calibrated_value: 195,
-    unit: 'kg/ha',
-    data_source: 'ESTIMATED',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'Derived from Vertisol SOC & EC correlation'
-  },
-  {
-    sensor_type: 'PHOSPHORUS',
-    parameter_name: 'Phosphorus (P) - Estimated',
-    calibrated_value: 18.2,
-    unit: 'kg/ha',
-    data_source: 'ESTIMATED',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'Estimated from Olsen P equilibrium'
-  },
-  {
-    sensor_type: 'POTASSIUM',
-    parameter_name: 'Potassium (K) - Estimated',
-    calibrated_value: 240,
-    unit: 'kg/ha',
-    data_source: 'ESTIMATED',
-    quality: 'GOOD',
-    timestamp: new Date().toISOString(),
-    calibration_note: 'Estimated from Exchangeable K curve'
-  },
-]
-
-// Deterministic baseline curve for Wokwi virtual lab (never randomized or labeled live)
-const WOKWI_BASELINE_TREND = [
-  { time: '00:00', moisture: 43.2 },
-  { time: '04:00', moisture: 44.1 },
-  { time: '08:00', moisture: 43.0 },
-  { time: '12:00', moisture: 41.2 },
-  { time: '16:00', moisture: 39.8 },
-  { time: '20:00', moisture: 41.0 },
-  { time: 'Now', moisture: 41.8 },
-]
-
-function isTelemetryStale(isoStr, thresholdMinutes = 15) {
-  if (!isoStr) return true
-  const diffMins = (Date.now() - new Date(isoStr).getTime()) / 60000
-  return Number.isNaN(diffMins) || diffMins > thresholdMinutes
+const expected = [...Object.keys(defaults), 'nitrogen', 'phosphorus', 'potassium']
+const scenarios = {
+  normal: [42, 28, 6.8, 1.2],
+  drought: [14, 36, 6.8, 1.5],
+  wet: [85, 24, 6.6, 1.0],
+  acidic: [40, 29, 4.4, 1.2],
+  alkaline: [40, 28, 9.3, 1.2],
+  saline: [40, 30, 7.7, 9],
 }
+const canonical = { SOIL_MOISTURE: 'soil_moisture', SOIL_TEMP: 'soil_temperature', SOIL_PH: 'soil_ph', SOIL_EC: 'soil_ec', NITROGEN: 'nitrogen', PHOSPHORUS: 'phosphorus', POTASSIUM: 'potassium' }
+const wokwiURL = 'https://wokwi.com/projects/481600761380704257'
+const usable = row => row.is_valid !== false && Number.isFinite(row.calibrated_value)
+const nameOf = row => canonical[row.sensor_type] || row.parameter_name
 
-function minutesAgo(isoStr) {
-  if (!isoStr) return 'unknown'
-  const diff = Math.floor((Date.now() - new Date(isoStr).getTime()) / 60000)
-  if (diff < 1) return 'just now'
-  if (diff === 1) return '1 min ago'
-  if (diff < 60) return `${diff} mins ago`
-  const h = Math.floor(diff / 60)
-  return `${h} hr${h > 1 ? 's' : ''} ago`
-}
-
-function sensorIcon(type) {
-  const map = {
-    SOIL_MOISTURE: <Droplets size={18} />,
-    SOIL_TEMP: <Thermometer size={18} />,
-    SOIL_PH: <FlaskConical size={18} />,
-    SOIL_EC: <Zap size={18} />,
-    NITROGEN: <Leaf size={18} />,
-    PHOSPHORUS: <Leaf size={18} />,
-    POTASSIUM: <Leaf size={18} />,
+function savedDevices() {
+  try {
+    return JSON.parse(localStorage.getItem('agrin_registered_devices') || '[]')
+  } catch {
+    return []
   }
-  return map[type] || <Cpu size={18} />
+}
+
+function TelemetryChart({ points, label }) {
+  return (
+    <div className="h-64" aria-label={label}>
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={points} margin={{ top: 10, right: 22, left: 0, bottom: 8 }}>
+          <CartesianGrid strokeDasharray="2 4" opacity={0.4} vertical={false} />
+          <XAxis dataKey="time" tick={{ fontSize: 11 }} />
+          <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+          <Tooltip />
+          <Line dataKey="value" name={label} stroke="#50835b" strokeWidth={2} dot={points.length < 3} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+function ScenarioPreview() {
+  const { t } = useLanguage()
+  const [values, setValues] = useState(scenarios.normal)
+  const checks = [[values[0] < 20, 'dry'], [values[0] > 75, 'wet'], [values[2] < 5.5, 'acidic'], [values[2] > 8.5, 'alkaline'], [values[3] > 4, 'salt']]
+  const messages = checks.filter(([active]) => active).map(([, kind]) => kind)
+  if (!messages.length) messages.push('normal')
+  return <section className="agrin-v3-panel space-y-4">
+    <h2 className="text-xl font-bold">{t('sensor_synthetic')}</h2>
+    <p className="text-sm">{t('sensor_preview_note')}</p>
+    <div className="flex flex-wrap gap-2">
+      {Object.entries(scenarios).map(([scenario, data]) => <button className="btn-agrin-outline" key={scenario} onClick={() => setValues(data)}>{t('sensor_' + scenario)}</button>)}
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      {Object.entries(defaults).map(([key, range], index) => <label key={key} className="flex flex-col gap-2 border border-current/20 p-3 text-sm font-semibold">
+        {t('sensor_' + key)} <span className="font-mono">{values[index]} {range.unit}</span>
+        <input type="range" min={range.minimum} max={range.maximum} step={range.step} value={values[index]} onChange={event => {
+          const edited = Number(event.target.value)
+          setValues(state => state.map((value, i) => i === index ? edited : value))
+        }} />
+      </label>)}
+    </div>
+    <ul aria-live="polite" className="text-sm">{messages.map(kind => <li key={kind}>{t('sensor_' + kind + '_message')}</li>)}</ul>
+  </section>
 }
 
 export default function DeviceMonitor() {
-  const { t } = useLanguage()
-  const navigate = useNavigate()
-
-  // Default to 'physical' so we honestly report hardware disconnected unless real device telemetry exists
-  const [hardwareMode, setHardwareMode] = useState('physical')
-  const [registeredDevices] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('agrin_registered_devices') || '[]')
-    } catch {
-      return []
-    }
-  })
-  const [selectedDevice, setSelectedDevice] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('agrin_registered_devices') || '[]')
-      return saved[0]?.device_id || ''
-    } catch {
-      return ''
-    }
-  })
-  const [device, setDevice] = useState(null)
-  const [measurements, setMeasurements] = useState([])
-  const [trendData, setTrendData] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [liveDeviceConnected, setLiveDeviceConnected] = useState(false)
-  const [telemetryStale, setTelemetryStale] = useState(false)
-  const [lastTelemetryAt, setLastTelemetryAt] = useState(null)
-  const [deviceLookupError, setDeviceLookupError] = useState(null)
-  const [lastRefresh, setLastRefresh] = useState(new Date())
-
-  const fetchData = useCallback(async () => {
-    setLoading(true)
-    setDeviceLookupError(null)
-    if (hardwareMode === 'wokwi') {
-      // Wokwi Virtual Simulator mode (strictly labeled synthetic)
-      setDevice(WOKWI_LAB_DEVICE)
-      setMeasurements(WOKWI_LAB_MEASUREMENTS)
-      setTrendData(WOKWI_BASELINE_TREND)
-      setLiveDeviceConnected(true)
-      setTelemetryStale(false)
-      setLastTelemetryAt(null)
-      setLoading(false)
-      setLastRefresh(new Date())
-      return
-    }
-
-    const trimmedId = (selectedDevice || '').trim()
-    if (!trimmedId) {
-      // No physical device registered or selected yet — avoid spurious 404 console spam
-      setDevice(null)
-      setMeasurements([])
-      setTrendData([])
-      setLiveDeviceConnected(false)
-      setTelemetryStale(false)
-      setLastTelemetryAt(null)
-      setLoading(false)
-      setLastRefresh(new Date())
-      return
-    }
-
-    // Physical Hardware mode: verify device exists first, then fetch telemetry
-    try {
-        const devRes = await getDeviceStatus(trimmedId)
-        if (!devRes) {
-          setDevice(null)
-          setMeasurements([])
-          setTrendData([])
-          setLiveDeviceConnected(false)
-          setTelemetryStale(false)
-          setLoading(false)
-          return
-        }
-        setDevice(devRes)
-        const [telRes, histRes] = await Promise.all([
-          getLatestTelemetry(trimmedId).catch(() => null),
-          getTelemetryHistory(trimmedId, 1, 24).catch(() => null),
-        ])
-        const latestMeas = telRes?.measurements || []
-        setMeasurements(latestMeas)
-        setLastTelemetryAt(telRes?.timestamp || devRes.last_seen_at || null)
-        const stale = !telRes?.timestamp || isTelemetryStale(telRes.timestamp, 15)
-        setTelemetryStale(stale)
-        setLiveDeviceConnected(latestMeas.length > 0)
-
-        // Build real persisted moisture trend (oldest -> newest)
-        const records = histRes?.records || []
-        const moisturePoints = records
-          .slice()
-          .reverse()
-          .map(rec => {
-            const m = (rec.measurements || []).find(item => item.sensor_type === 'SOIL_MOISTURE')
-            if (!m) return null
-            return {
-              time: new Date(rec.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              moisture: m.calibrated_value,
-            }
-          })
-          .filter(Boolean)
-        setTrendData(moisturePoints)
-      } catch (err) {
-        // Honest state: Device not registered or unreachable
-        setDevice(null)
-        setMeasurements([])
-        setTrendData([])
-        setLiveDeviceConnected(false)
-        setTelemetryStale(false)
-        setDeviceLookupError(`Device "${trimmedId}" is not registered on the backend. Register an ESP32 node first.`)
-      } finally {
-        setLoading(false)
-        setLastRefresh(new Date())
-      }
-    }, [hardwareMode, selectedDevice])
+  const { t, language } = useLanguage()
+  const [devices] = useState(savedDevices)
+  const [deviceId, setDeviceId] = useState(devices[0]?.device_id || '')
+  const [token, setToken] = useState(() => sessionStorage.getItem(`agrin_device_token:${devices[0]?.device_id}`) || '')
+  const [connection, setConnection] = useState(() => deviceId && token ? { id: deviceId, token } : null)
+  const [tab, setTab] = useState('live')
+  const [snapshot, setSnapshot] = useState(null)
+  const [latest, setLatest] = useState(null)
+  const [history, setHistory] = useState([])
+  const [error, setError] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    fetchData()
-  }, [fetchData])
+    if (!connection || tab !== 'live') return
+    const { id, token: access } = connection
+    const controller = new AbortController()
+    const { signal } = controller
+    let activePoll = false
+    const refresh = async () => {
+      if (signal.aborted || activePoll) return
+      activePoll = true
+      try {
+        const [status, current, previous] = await Promise.all([
+          getDeviceStatus(id, access), getLatestTelemetry(id, access), getTelemetryHistory(id, 1, 32, access),
+        ])
+        if (signal.aborted) return
+        setSnapshot(status)
+        setLatest(value => !value?.timestamp || Date.parse(current.timestamp) >= Date.parse(value.timestamp) ? current : value)
+        setHistory(previous.records)
+        setError(false)
+      } catch {
+        if (!signal.aborted) setError(true)
+      } finally {
+        activePoll = false
+      }
+    }
+    let reconnect
+    const subscribe = async () => {
+      await streamTelemetry(id, access, signal, event => {
+        if (signal.aborted) return
+        setLatest(event)
+        void refresh()
+      }).catch(() => {})
+      if (!signal.aborted) reconnect = setTimeout(subscribe, 10000)
+    }
+    void refresh()
+    void subscribe()
+    const poll = setInterval(refresh, 15000)
+    return () => {
+      controller.abort()
+      clearInterval(poll)
+      clearTimeout(reconnect)
+    }
+  }, [connection, tab])
 
-  return (
-    <div className="min-h-screen bg-[#F7F7F2] text-[#171814]">
-      <HeaderNav />
+  function connect(event) {
+    event.preventDefault()
+    sessionStorage.setItem(`agrin_device_token:${deviceId.trim()}`, token.trim())
+    setSnapshot(null)
+    setLatest(null)
+    setHistory([])
+    setError(false)
+    setConnection({ id: deviceId.trim(), token: token.trim() })
+  }
 
-      {/* Header Banner */}
-      <section className="bg-[#183B2A] text-white py-8 px-4 sm:px-6 lg:px-8 border-b border-[#E5E5DC]/15">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E7D927] text-xs font-semibold mb-3 border border-white/15">
-              <Radio size={14} />
-              <span>Future ESP32 Hardware Readiness &amp; Data Input</span>
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">
-              {t('agrisense_title', 'AgriSense Hardware & Telemetry Monitor')}
-            </h1>
-            <p className="text-[#F7F7F2]/80 text-sm mt-1 max-w-2xl leading-relaxed">
-              {t('agrisense_subtitle', 'Hardware sensors are not currently connected. Enter soil readings manually for live ML analysis, or inspect the ESP32 Wokwi virtual bench.')}
-            </p>
-          </div>
+  const simulated = snapshot?.hardware_profile?.toLowerCase().includes('wokwi')
+  const readings = (latest?.measurements || []).filter(row => simulated ? row.data_source === 'SYNTHETIC' : row.data_source !== 'SYNTHETIC')
+  const filteredHistory = history.map(record => ({
+    ...record,
+    measurements: record.measurements?.filter(row => simulated ? row.data_source === 'SYNTHETIC' : row.data_source !== 'SYNTHETIC') || [],
+  }))
+  function downloadCSV() {
+    const protect = value => {
+      let text = value == null ? '' : String(value)
+      if (typeof value === 'string' && /^[\s]*[=+@-]/.test(text)) text = "'" + text
+      return '"' + text.replaceAll('"', '""') + '"'
+    }
+    const rows = [
+      ['timestamp', 'parameter', 'value', 'unit', 'source', 'quality'],
+      ...filteredHistory.flatMap(record => record.measurements.map(row => [
+        record.timestamp, nameOf(row), row.calibrated_value, row.unit, row.data_source, row.quality,
+      ])),
+    ]
+    const blob = new Blob([rows.map(row => row.map(protect).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'agrisense-telemetry.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const active = readings.filter(usable)
+  const missing = expected.filter(key => !active.some(row => nameOf(row) === key))
+  const date = value => value ? new Date(value).toLocaleString(language) : '—'
+  const points = [...history].reverse().flatMap(record => {
+    const reading = record.measurements?.find(row => nameOf(row) === 'soil_moisture'
+      && usable(row) && (simulated ? row.data_source === 'SYNTHETIC' : row.data_source === 'SENSOR_MEASURED'))
+    return reading ? [{ time: new Date(record.timestamp).toLocaleTimeString(language), value: reading.calibrated_value }] : []
+  })
 
-          {/* Mode Switcher Toggle */}
-          <div className="bg-white/10 p-1.5 rounded-2xl border border-white/15 self-start md:self-auto flex items-center gap-1.5">
-            <button
-              onClick={() => setHardwareMode('physical')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${hardwareMode === 'physical'
-                ? 'bg-[#E7D927] text-[#171814]'
-                : 'text-white hover:bg-white/10'
-                }`}
-            >
-              <Radio size={15} />
-              <span>Physical Hardware (ESP32)</span>
-            </button>
-            <button
-              onClick={() => setHardwareMode('wokwi')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${hardwareMode === 'wokwi'
-                ? 'bg-[#E7D927] text-[#171814]'
-                : 'text-white hover:bg-white/10'
-                }`}
-            >
-              <Cpu size={15} />
-              <span>Wokwi Lab (Synthetic)</span>
-            </button>
-          </div>
+  return <div className="agrin-v3-page min-h-screen">
+    <HeaderNav />
+    <main className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-extrabold">{t('sensor_title')}</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn-agrin-outline" to="/devices/register">{t('sensor_register')}</Link>
+          <Link className="btn-agrin-outline" to="/devices/register?profile=wokwi">{t('sensor_register_sim')}</Link>
+          <a className="btn-agrin-outline" href={wokwiURL} target="_blank" rel="noreferrer">{t('sensor_wokwi')} <ExternalLink size={14} /></a>
         </div>
-      </section>
-
-      {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Device ID Selector in Physical Mode */}
-        {hardwareMode === 'physical' && (
-          <div className="bg-white rounded-2xl p-4 border border-[#E5E5DC] shadow-xs mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#171814]">
-              <Radio size={15} className="text-[#183B2A]" />
-              <span>Monitored Physical Device ID:</span>
+      </header>
+      <Tabs.Root value={tab} onValueChange={setTab}>
+        <Tabs.List className="mb-4 flex gap-2 border-b border-current/20">
+          <Tabs.Trigger value="live" className="border-b-2 border-transparent px-3 py-2 font-semibold data-[state=active]:border-[#50835b]">{t('sensor_devices')}</Tabs.Trigger>
+          <Tabs.Trigger value="preview" className="border-b-2 border-transparent px-3 py-2 font-semibold data-[state=active]:border-[#50835b]">{t('sensor_preview')}</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="preview"><ScenarioPreview /></Tabs.Content>
+        <Tabs.Content value="live" className="space-y-4">
+          <form onSubmit={connect} className="agrin-v3-panel flex flex-wrap items-end gap-3">
+            {devices.length > 0 && <select className="farm-input w-auto" aria-label={t('sensor_devices')} value={devices.some(device => device.device_id === deviceId) ? deviceId : ''} onChange={event => {
+              setDeviceId(event.target.value)
+              setToken(sessionStorage.getItem(`agrin_device_token:${event.target.value}`) || '')
+            }}>
+              <option value="">{t('sensor_devices')}</option>
+              {devices.map(device => <option value={device.device_id} key={device.device_id}>{device.name}</option>)}
+            </select>}
+            <label className="grid flex-1 gap-1 text-sm">{t('sensor_id')}<input className="farm-input" value={deviceId} onChange={event => { setDeviceId(event.target.value); setToken('') }} required /></label>
+            <label className="grid flex-1 gap-1 text-sm">{t('sensor_key')}<input className="farm-input" type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="off" required /></label>
+            <button className="btn-agrin-dark" type="submit">{t('sensor_connect')}</button>
+            {connection && <button className="btn-agrin-outline" type="button" onClick={() => {
+              setConnection(null)
+              setSnapshot(null)
+              setLatest(null)
+              setHistory([])
+              setError(false)
+            }}>{t('sensor_disconnect')}</button>}
+          </form>
+          <details className="agrin-v3-panel text-sm">
+            <summary className="cursor-pointer font-semibold">{t('sensor_help')}</summary>
+            <p className="my-2">{t('sensor_help_note')}</p>
+            <label className="grid gap-1">{t('sensor_endpoint')}<input className="farm-input font-mono" value={telemetryIngestURL()} readOnly /></label>
+            <button className="mt-2 underline" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(telemetryIngestURL())
+                setCopied(true)
+              } catch {
+                setCopied(false)
+              }
+            }}>{copied ? t('sensor_copied') : t('sensor_copy')}</button>
+          </details>
+          <p role="status" className="text-sm">{error ? t('sensor_error') : !connection ? t('sensor_empty') : !latest?.telemetry_id ? t('sensor_waiting') : ''}</p>
+          {snapshot && <section className="agrin-v3-panel space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xl font-bold">{snapshot.name}</h2><span className="text-sm font-semibold">{snapshot.status}</span>
+              {simulated && <span className="text-sm font-semibold text-purple-800 dark:text-purple-300">{t('sensor_synthetic')}</span>}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {registeredDevices.length > 0 && (
-                <select
-                  value={selectedDevice}
-                  onChange={(e) => setSelectedDevice(e.target.value)}
-                  className="farm-input text-xs font-semibold"
-                  style={{ width: 'auto', minHeight: 38, padding: '6px 12px' }}
-                >
-                  {registeredDevices.map(d => (
-                    <option key={d.device_id} value={d.device_id}>
-                      {d.name} ({d.device_id.slice(0, 8)}…)
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                type="text"
-                value={selectedDevice}
-                onChange={(e) => setSelectedDevice(e.target.value)}
-                placeholder="Enter registered Device UUID"
-                className="farm-input text-xs font-mono-num"
-                style={{ width: 240, minHeight: 38, padding: '6px 12px' }}
-              />
-              <button
-                type="button"
-                onClick={fetchData}
-                className="btn-agrin-dark"
-                style={{ padding: '9px 18px', fontSize: '12px' }}
-              >
-                Query Device
-              </button>
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              {[
+                ['sensor_heartbeat', date(snapshot.last_heartbeat_at)], ['sensor_received', date(latest?.timestamp)],
+                ['sensor_signal', snapshot.signal_rssi == null ? '—' : snapshot.signal_rssi + ' dBm'],
+                ['sensor_active', active.length],
+              ].map(([label, value]) => <div key={label}><dt className="opacity-75">{t(label)}</dt><dd className="font-semibold">{value}</dd></div>)}
+            </dl>
+            {readings.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {readings.map((row, index) => <div key={row.sensor_type + index} className="space-y-1 border border-current/20 p-3">
+                <p className="text-sm">{t('sensor_' + nameOf(row), row.parameter_name)}</p>
+                <p className="text-xl font-bold">{usable(row) ? new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(row.calibrated_value) : '—'} <small>{row.unit}</small></p>
+                <p className="text-xs opacity-75">{row.data_source} · {row.quality}</p>
+              </div>)}
+            </div>}
+            {missing.length > 0 && <p className="text-sm">{t('sensor_missing')} · {missing.map(key => t('sensor_' + key)).join(', ')}</p>}
+          </section>}
+          {points.length > 0 && <section className="agrin-v3-panel">
+            <h2 className="text-lg font-bold">{t('sensor_history')}</h2>
+            <TelemetryChart points={points} label={t('sensor_soil_moisture')} />
+          </section>}
+          {filteredHistory.length > 0 && <section className="agrin-v3-panel space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">{t('sensor_event_log')}</h2>
+              <button className="btn-agrin-outline" onClick={downloadCSV}>{t('sensor_download')}</button>
             </div>
-          </div>
-        )}
-
-        {/* Banner based on Active Mode */}
-        {hardwareMode === 'wokwi' ? (
-          <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 mb-6 flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold shrink-0 mt-0.5">
-                <Cpu size={18} />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-purple-900 flex items-center gap-2">
-                  <span>WOKWI VIRTUAL LAB MODE ACTIVE</span>
-                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-purple-200 text-purple-900 border border-purple-300">
-                    SIMULATED WOKWI
-                  </span>
-                </div>
-                <div className="text-xs text-purple-800 mt-0.5 leading-relaxed">
-                  Displaying deterministic simulated calibration profile from the virtual ESP32 testbench (<code>firmware/wokwi/</code>). Strictly labeled <code>SYNTHETIC</code> — zero simulated data is written to live farm history.
-                </div>
-              </div>
-            </div>
-
-            <a
-              href="https://wokwi.com"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-purple-700 bg-white px-3 py-1.5 rounded-lg border border-purple-200 hover:bg-purple-50 transition-colors shrink-0"
-            >
-              <span>Open Wokwi</span>
-              <ExternalLink size={12} />
-            </a>
-          </div>
-        ) : !liveDeviceConnected ? (
-          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-6 mb-8 text-center max-w-2xl mx-auto space-y-3">
-            <WifiOff size={40} className="mx-auto text-amber-600" />
-            <h2 className="text-base font-black text-amber-950">
-              {t('no_live_data', 'NO LIVE SENSOR DATA — Connect AgriSense ESP32 or launch Wokwi Simulator')}
-            </h2>
-            <p className="text-xs text-amber-800 leading-relaxed">
-              {deviceLookupError || (selectedDevice
-                ? <>No telemetry packet received from <code>{selectedDevice}</code>.</>
-                : 'No ESP32 device registered in this browser yet.')}{' '}
-              To connect real hardware, register a device, flash your ESP32 with <code>firmware/AGRISENSE_FIRMWARE_SPEC.md</code>, and authenticate using header <code>X-Device-Token</code>.
-            </p>
-            <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => navigate('/farm-details')}
-                className="btn-agrin-cta"
-                style={{ padding: '10px 20px', fontSize: '12px' }}
-              >
-                Enter Soil Readings Manually
-              </button>
-              <button
-                type="button"
-                onClick={() => setHardwareMode('wokwi')}
-                className="btn-agrin-dark"
-                style={{ padding: '10px 20px', fontSize: '12px' }}
-              >
-                Preview Wokwi Simulator (Synthetic)
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/devices/register')}
-                className="btn-agrin-outline"
-                style={{ padding: '9px 20px', fontSize: '12px', background: '#FFFFFF' }}
-              >
-                Register ESP32 Node
-              </button>
-            </div>
-          </div>
-        ) : telemetryStale ? (
-          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 mb-6 flex items-start gap-3">
-            <AlertTriangle size={20} className="text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900">
-              <div className="font-black uppercase tracking-wider text-[11px] text-amber-950">
-                STALE TELEMETRY — DEVICE OFFLINE / DISCONNECTED (&gt; 15 mins old)
-              </div>
-              <p className="mt-0.5">
-                Last successful telemetry packet received <strong>{minutesAgo(lastTelemetryAt)}</strong>. Historical measurements are shown below with preserved provenance and are NOT labeled as live readings.
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Device Diagnostics Card */}
-        {device && (
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-                  <Radio size={24} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-slate-900">{device.name}</h2>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
-                      {device.status}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-500 font-mono mt-0.5">
-                    ID: {device.device_id} • FW: {device.firmware_version}
-                  </div>
-                </div>
-              </div>
-
-              {/* Hardware Health Metrics */}
-              <div className="flex flex-wrap items-center gap-5 text-xs font-semibold">
-                <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                  <span className="text-slate-400 block text-[10px]">Signal Strength</span>
-                  <span className="text-slate-800 font-bold">{device.signal_rssi} dBm ({device.signal_quality})</span>
-                </div>
-                <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                  <span className="text-slate-400 block text-[10px]">Battery Level</span>
-                  <span className="text-emerald-700 font-bold">{device.battery_percent}% ({device.battery_voltage}V)</span>
-                </div>
-                <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                  <span className="text-slate-400 block text-[10px]">Last Heartbeat</span>
-                  <span className="text-slate-800 font-bold">{minutesAgo(device.last_seen_at)}</span>
-                </div>
-                <button
-                  onClick={fetchData}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
-                  title="Refresh Telemetry"
-                >
-                  <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Sensor Measurements Grid */}
-        {measurements.length > 0 && (
-          <div className="space-y-6 mb-8">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <Cpu size={16} className="text-emerald-600" />
-                <span>Calibrated Sensor Measurements</span>
-              </h3>
-              <span className="text-xs text-slate-500">
-                Updated {minutesAgo(lastRefresh.toISOString())}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {measurements.map((m, idx) => {
-                const isEstimated = m.data_source === 'ESTIMATED'
-                const isSynthetic = m.data_source === 'SYNTHETIC'
-
-                return (
-                  <div
-                    key={idx}
-                    className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="w-9 h-9 rounded-xl bg-slate-50 text-slate-700 flex items-center justify-center border border-slate-100">
-                          {sensorIcon(m.sensor_type)}
-                        </div>
-                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded border ${isSynthetic
-                          ? 'bg-purple-100 text-purple-800 border-purple-200'
-                          : isEstimated
-                            ? 'bg-amber-100 text-amber-800 border-amber-200'
-                            : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                          }`}>
-                          {m.data_source}
-                        </span>
-                      </div>
-
-                      <div className="text-xs font-bold text-slate-600 mb-1">{m.parameter_name}</div>
-                      <div className="flex items-baseline gap-1.5 my-1">
-                        <span className="text-3xl font-black text-slate-900">{m.calibrated_value}</span>
-                        <span className="text-xs font-bold text-slate-500">{m.unit}</span>
-                      </div>
-                    </div>
-
-                    {m.calibration_note && (
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 text-[10px] text-slate-400 font-mono leading-tight">
-                        {m.calibration_note}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 24-Hour Trend Chart */}
-        {trendData.length > 0 && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 mb-8">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Droplets size={18} className="text-cyan-600" />
-                  <span>24-Hour Soil Moisture Dynamics</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Soil Moisture percentage recorded at root zone depth (15cm)
-                </p>
-              </div>
-              <span className="text-xs font-bold text-purple-800 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200">
-                Wokwi Virtual Stream
-              </span>
-            </div>
-
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={trendData} margin={{ top: 5, right: 20, left: -20, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                  <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" domain={[20, 60]} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '11px' }}
-                    itemStyle={{ color: '#38bdf8' }}
-                  />
-                  <Line type="monotone" dataKey="moisture" stroke="#0284c7" strokeWidth={2.5} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        )}
-
-        {/* Hardware Specification Reference */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
-              <Terminal size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-slate-900">
-                AgriSense ESP32 Hardware Calibration Profile
-              </h3>
-              <p className="text-xs text-slate-500">
-                Official pinouts and calibration coefficients recorded in <code>firmware/hardware_profile.json</code>
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="font-bold text-slate-700 font-sans mb-1">Capacitive Moisture</div>
-              <div className="text-slate-600">ADC Pin: GPIO 34</div>
-              <div className="text-slate-500 text-[10px]">Dry: 3150 | Wet: 1420</div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="font-bold text-slate-700 font-sans mb-1">DS18B20 Temp</div>
-              <div className="text-slate-600">1-Wire Pin: GPIO 4</div>
-              <div className="text-slate-500 text-[10px]">Pullup: 4.7kΩ | Cal: 0.0°C</div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="font-bold text-slate-700 font-sans mb-1">Soil pH Probe</div>
-              <div className="text-slate-600">ADC Pin: GPIO 35</div>
-              <div className="text-slate-500 text-[10px]">pH4: 2.03V | pH7: 1.50V</div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="font-bold text-slate-700 font-sans mb-1">RS485 NPK Sensor</div>
-              <div className="text-slate-600">UART2: RX16, TX17, DE18</div>
-              <div className="text-slate-500 text-[10px]">Baud: 9600 | Slave: 0x01</div>
-            </div>
-          </div>
-        </div>
-      </main>
-    </div>
-  )
+            <ol className="divide-y divide-current/15">
+              {filteredHistory.slice(0, 8).map(record => <li key={record.telemetry_id} className="py-2 text-sm">
+                <time dateTime={record.timestamp} className="font-semibold">{date(record.timestamp)}</time>
+                <span className="ml-2 opacity-80">{record.measurements.filter(usable).map(row => t('sensor_' + nameOf(row), nameOf(row))).join(' · ') || '—'}</span>
+              </li>)}
+            </ol>
+          </section>}
+        </Tabs.Content>
+      </Tabs.Root>
+    </main>
+  </div>
 }

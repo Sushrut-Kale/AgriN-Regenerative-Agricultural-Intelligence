@@ -29,7 +29,6 @@ from backend.app.services.satellite_service import (
 )
 from backend.app.services.disease_service import (
     LocalVisionModelProvider,
-    DemoDiseaseProvider,
     get_disease_provider,
     validate_image_payload,
     generate_disease_advisory,
@@ -462,16 +461,15 @@ class TestGuardrailsAndHonesty:
         assert "virus" not in res["primary_interpretation"].lower()
         assert "pathogen" not in res["primary_interpretation"].lower()
 
-    def test_demo_mode_always_transparently_labeled(self, monkeypatch):
+    def test_demo_mode_always_transparently_labeled(self, monkeypatch, valid_leaf_png):
         monkeypatch.setenv("AGRIN_DEMO_MODE", "true")
         obs = get_satellite_observation(19.2, 76.8, allow_demo=True)
         assert obs["status"] == "CONNECTED"
         assert obs["is_synthetic"] is True
 
-        valid_jpeg = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00" + b"\x00" * 1100
-        disease = diagnose_crop_image(valid_jpeg, "leaf.jpg", crop="cotton", allow_demo=True)
-        assert disease["diagnostic_result"]["is_synthetic"] is True
-        assert "synthetic" in disease["diagnostic_result"]["model_version"].lower()
+        disease = diagnose_crop_image(valid_leaf_png, "leaf.png", crop="cotton", allow_demo=True)
+        assert disease["status"] == "MODEL_NOT_DEPLOYED"
+        assert disease["condition"] is None
 
 
 # ==============================================================================

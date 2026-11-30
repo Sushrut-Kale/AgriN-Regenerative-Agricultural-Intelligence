@@ -4,8 +4,7 @@ AgriN Crop Disease Diagnostics & Computer Vision Provider Architecture
 Provider Hierarchy:
 - DiseaseDiagnosticProvider (Abstract Base)
   ├── LocalVisionModelProvider (Local ONNX/TorchScript vision classifier)
-  ├── ExternalModelProvider    (Secure REST inference endpoint)
-  └── DemoDiseaseProvider       (Explicitly labeled synthetic demonstration)
+  └── ExternalModelProvider    (Secure REST inference endpoint)
 
 Safety & Diagnostic Guardrails (Requirements 8, 9, 10, 25):
 - Strict Image Validation: magic byte verification, MIME limits, size bounds (1KB to 10MB), path traversal rejection.
@@ -18,8 +17,19 @@ Safety & Diagnostic Guardrails (Requirements 8, 9, 10, 25):
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
 import os
-import io
-import re
+import logging
+from io import BytesIO
+import math
+from urllib.parse import urlsplit
+
+import httpx
+
+from backend.app.services.crop_health_references import KVK_DIRECTORY, reference_for
+from backend.app.services.vision_model import (
+    InvalidImage, ModelUnavailable, decode_image, get_classifier, image_quality,
+)
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -67,26 +77,8 @@ class LocalVisionModelProvider(DiseaseDiagnosticProvider):
     Loads and executes a quantized local classifier (e.g. MobileNetV4 / EfficientNet / ViT).
     If no checkpoint exists at `model_path`, explicitly returns `MODEL_NOT_DEPLOYED`.
     """
-    def __init__(
-        self,
-        model_path: str = "ml/models/disease_mobilenetv4.onnx",
-        model_version: str = "MobileNetV4-PlantPathology-v1.0",
-        confidence_threshold: float = 0.70
-    ):
-        self.model_path = model_path
-        self.model_version = model_version
-        self.confidence_threshold = confidence_threshold
-        self.classes: List[str] = [
-            "healthy",
-            "early_blight",
-            "late_blight",
-            "leaf_curl_virus",
-            "bacterial_leaf_streak",
-            "cercospora_leaf_spot",
-            "powdery_mildew",
-            "rust",
-            "fall_armyworm_feeding_damage"
-        ]
+    def __init__(self, task: str = "disease"):
+        self.task = task
 
     @property
     def provider_id(self) -> str:
@@ -94,44 +86,59 @@ class LocalVisionModelProvider(DiseaseDiagnosticProvider):
 
     @property
     def provider_name(self) -> str:
-        return f"Local Edge Vision Classifier ({self.model_version})"
+        return "AgriScan ONNX classifier"
 
     def is_available(self) -> bool:
-        return os.path.exists(self.model_path) and os.path.getsize(self.model_path) > 10000
+        try:
+            get_classifier(self.task)
+            return True
+        except (FileNotFoundError, ModelUnavailable):
+            return False
 
-    def predict(
-        self,
-        image_bytes: bytes,
-        crop_hint: Optional[str] = None,
-        symptoms_description: Optional[str] = None
-    ) -> Dict[str, Any]:
-        if not self.is_available():
-            return {
-                "status": "MODEL_NOT_DEPLOYED",
-                "diagnosis_status": "NOT_ASSESSED",
-                "crop": crop_hint or "Unspecified Crop",
-                "condition": None,
-                "confidence": 0.0,
-                "model_version": self.model_version,
-                "model_deployed": False,
-                "is_synthetic": False,
-                "recommended_action": (
-                    "Trained leaf pathology computer vision model is not currently deployed on this instance. "
-                    "Bring leaf samples to your local Krishi Vigyan Kendra (KVK) for laboratory confirmation."
-                ),
-                "limitations": [
-                    "Responsible AI guardrail: Zero pathogen hallucination in the absence of verified weights.",
-                    "Ground truth confirmation requires trained agronomist or plant pathologist."
-                ]
-            }
+    def predict(self, image_bytes, crop_hint=None, symptoms_description=None):
+        try:
+            classifier = get_classifier(self.task)
+        except FileNotFoundError:
+            return unassessed("MODEL_NOT_DEPLOYED")
+        except ModelUnavailable:
+            logger.exception("AgriScan model initialization failed")
+            return unassessed("PROVIDER_UNAVAILABLE")
 
-        # In production with deployed weights, real ONNX runtime / PyTorch inference executes here.
-        # Fallback if execution runtime is unavailable:
+        try:
+            predictions = classifier.predict(decode_image(image_bytes))
+        except InvalidImage:
+            return unassessed("INVALID_IMAGE")
+        except Exception:
+            logger.exception("AgriScan inference failed")
+            return unassessed("PROVIDER_UNAVAILABLE")
+
+        best = predictions[0]
+        deployment = {"model_version": classifier.manifest["version"], "model_deployed": True}
+        if best["crop"] == "unknown":
+            return {**unassessed("UNSUPPORTED_CROP"), **deployment}
+        if best["confidence"] < classifier.manifest["threshold"]:
+            return {**unassessed("REVIEW_REQUIRED"), **deployment}
+        if crop_hint and crop_hint.strip().casefold() != best["crop"].casefold():
+            return {**unassessed("REVIEW_REQUIRED"), **deployment, "reason_code": "CROP_HINT_MISMATCH"}
         return {
-            "status": "MODEL_READY_AWAITING_INFERENCE_RUNTIME",
-            "diagnosis_status": "NOT_ASSESSED",
-            "model_version": self.model_version
+            "status": "ASSESSED",
+            "diagnosis_status": "SCREENING_COMPLETED",
+            "crop": best["crop"],
+            "scientific_name": best.get("scientific_name"),
+            "condition": best.get("condition"),
+            "confidence": best["confidence"],
+            "top_predictions": predictions[:3],
+            "severity": None,
+            "is_synthetic": False,
+            **deployment,
         }
+
+
+def unassessed(status):
+    return {
+        "status": status, "diagnosis_status": "NOT_ASSESSED",
+        "confidence": 0.0, "model_deployed": False, "is_synthetic": False,
+    }
 
 
 class ExternalModelProvider(DiseaseDiagnosticProvider):
@@ -149,92 +156,48 @@ class ExternalModelProvider(DiseaseDiagnosticProvider):
         return "National Agronomic Diagnostic Cloud Service"
 
     def is_available(self) -> bool:
-        return bool(self.endpoint_url and len(self.endpoint_url) > 10)
+        return bool(self.endpoint_url and urlsplit(self.endpoint_url).scheme == "https")
 
-    def predict(
-        self,
-        image_bytes: bytes,
-        crop_hint: Optional[str] = None,
-        symptoms_description: Optional[str] = None
-    ) -> Dict[str, Any]:
+    def predict(self, image_bytes, crop_hint=None, symptoms_description=None):
         if not self.is_available():
-            return {
-                "status": "ENDPOINT_NOT_CONFIGURED",
-                "diagnosis_status": "NOT_ASSESSED"
-            }
-        return {"status": "NOT_CONNECTED"}
-
-
-class DemoDiseaseProvider(DiseaseDiagnosticProvider):
-    """
-    Clearly labeled synthetic demonstration provider for UI validation and demo workflows.
-    EVERY output is explicitly marked `is_synthetic: true`.
-    """
-    @property
-    def provider_id(self) -> str:
-        return "demo_disease_provider"
-
-    @property
-    def provider_name(self) -> str:
-        return "AgriN Demo Synthetic Disease Diagnostic Provider"
-
-    def is_available(self) -> bool:
-        return True
-
-    def predict(
-        self,
-        image_bytes: bytes,
-        crop_hint: Optional[str] = None,
-        symptoms_description: Optional[str] = None
-    ) -> Dict[str, Any]:
-        crop = (crop_hint or "cotton").lower()
-        
-        # Deterministic demo diagnostic response
-        if "curl" in (symptoms_description or "").lower():
-            condition = "Cotton Leaf Curl Virus (CLCuV)"
-            confidence = 0.88
-            triage = "REVIEW_REQUIRED"
-        elif "spot" in (symptoms_description or "").lower():
-            condition = "Cercospora Leaf Spot"
-            confidence = 0.84
-            triage = "SCREENING_ONLY"
-        else:
-            condition = "Early Foliar Rust Symptoms"
-            confidence = 0.78
-            triage = "SCREENING_ONLY"
-
+            return unassessed("PROVIDER_UNAVAILABLE")
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        try:
+            buffer = BytesIO()
+            decode_image(image_bytes).save(buffer, format="JPEG", quality=90)
+            response = httpx.post(
+                self.endpoint_url, headers=headers, timeout=12,
+                files={"file": ("leaf.jpg", buffer.getvalue(), "image/jpeg")},
+                data={"crop_hint": crop_hint or "", "symptoms": symptoms_description or ""},
+            )
+            response.raise_for_status()
+            data = response.json()
+            status = data["status"]
+            if status in {"REVIEW_REQUIRED", "UNSUPPORTED_CROP", "MODEL_NOT_DEPLOYED"}:
+                return unassessed(status)
+            confidence = float(data["confidence"])
+            if (
+                status != "ASSESSED" or not math.isfinite(confidence) or not 0 <= confidence <= 1
+                or data.get("is_synthetic") or not all(
+                    isinstance(data.get(key), str) and data[key] for key in ("crop", "condition", "model_version")
+                )
+            ):
+                return unassessed("PROVIDER_UNAVAILABLE")
+        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            return unassessed("PROVIDER_UNAVAILABLE")
+        if confidence < 0.7:
+            return unassessed("REVIEW_REQUIRED")
         return {
-            "status": "ASSESSED",
-            "diagnosis_status": "SCREENING_COMPLETED",
-            "crop": crop.capitalize(),
-            "condition": condition,
-            "confidence": confidence,
-            "triage_status": triage,
-            "top_predictions": [
-                {"label": condition, "confidence": confidence},
-                {"label": "Nutrient Deficiency Chlorosis", "confidence": round(1.0 - confidence, 2)}
-            ],
-            "model_version": "DemoVisionClassifier-Synthetic-v1.0",
-            "model_deployed": True,
-            "is_synthetic": True,
-            "notice": "DEMONSTRATION DATA — NOT A VALIDATED CLINICAL PLANT DIAGNOSIS",
-            "recommended_action": (
-                f"Synthetic screening detected potential {condition}. "
-                "Collect 5 representative leaf samples from affected field quadrants and consult your local KVK extension officer."
-            ),
-            "limitations": [
-                "DEMO ONLY: Simulated diagnostic prediction.",
-                "AI screening provides advisory triage, not a legally certified phytosanitary certificate."
-            ]
+            **{key: data[key] for key in ("crop", "condition", "model_version")},
+            "status": "ASSESSED", "diagnosis_status": "SCREENING_COMPLETED",
+            "confidence": confidence, "model_deployed": True, "severity": None, "is_synthetic": False,
         }
 
 
 def get_disease_provider(provider_type: str = "auto", allow_demo: bool = False) -> DiseaseDiagnosticProvider:
     """Factory resolver for disease diagnostic providers."""
     p_type = provider_type.lower()
-    if p_type == "demo" or (allow_demo and os.getenv("AGRIN_DEMO_MODE", "").lower() in ["true", "1", "yes"]):
-        return DemoDiseaseProvider()
-    if p_type == "external":
+    if p_type == "external" or (p_type == "auto" and os.getenv("DISEASE_MODEL_ENDPOINT")):
         return ExternalModelProvider()
     return LocalVisionModelProvider()
 
@@ -254,7 +217,7 @@ def validate_image_payload(
     """
     # 1. Path traversal and sanitization
     clean_name = os.path.basename(filename)
-    if ".." in filename or "/" in clean_name or "\\" in clean_name:
+    if ".." in filename or "/" in filename or "\\" in filename:
         return {"valid": False, "error": "Invalid filename path traversal attempt."}
 
     ext = os.path.splitext(clean_name.lower())[1]
@@ -318,7 +281,15 @@ def generate_disease_advisory(diagnostic_result: Dict[str, Any]) -> Dict[str, An
     conf = float(diagnostic_result.get("confidence", 0.0))
     crop = diagnostic_result.get("crop", "Target Crop")
 
-    # Triage classification
+    reference = reference_for(crop, condition)
+    if condition.casefold() == "healthy":
+        return {
+            "advisory_status": "ROUTINE_SCOUTING",
+            "guidance": "Continue routine scouting and inspect additional plants if symptoms are visible.",
+            "referral": KVK_DIRECTORY,
+        }
+
+    # Legacy callers may supply an unfiltered prediction.
     if conf < 0.70:
         triage = "REVIEW_REQUIRED"
         guidance = (
@@ -326,10 +297,9 @@ def generate_disease_advisory(diagnostic_result: Dict[str, Any]) -> Dict[str, An
             "Do NOT apply chemical fungicides. Inspect underleaf surfaces for sucking pests and monitor disease progression over next 48-72 hours."
         )
     else:
-        triage = "CONFIRMED_SCREENING"
+        triage = "SCREENING_COMPLETED"
         guidance = (
-            f"Preliminary screening indicates high likelihood of {condition} ({conf*100:.0f}% confidence). "
-            "Implement cultural sanitation immediately: rogue out heavily infected lower leaves, destroy crop residues, and ensure field drainage."
+            f"Preliminary screening suggests {condition}. Inspect nearby plants and share photos with your local extension officer."
         )
 
     return {
@@ -338,11 +308,13 @@ def generate_disease_advisory(diagnostic_result: Dict[str, Any]) -> Dict[str, An
         "screening_confidence": f"{conf*100:.1f}%",
         "guidance": guidance,
         "actionable_guidance": [guidance],
+        "reference": reference,
+        "referral": KVK_DIRECTORY,
         "next_inspection": "48 to 72 hours post-field-scouting",
         "cultural_management": [
             "Maintain optimal plant spacing to promote canopy airflow and reduce relative humidity in microclimate.",
             "Avoid overhead sprinkler irrigation which splashes fungal spores across leaf surfaces; switch to furrow or drip.",
-            "Apply bio-control agents (e.g. Trichoderma viride or Pseudomonas fluorescens @ 5g/liter) during cool evening hours."
+            "Inspect nearby plants for similar symptoms and record which parts of the field are affected."
         ],
         "chemical_pesticide_notice": (
             "Responsible AI Safety Policy: AgriN strictly prohibits unverified synthetic chemical pesticide recommendations. "
@@ -363,7 +335,8 @@ def diagnose_crop_image(
     crop: Optional[str] = None,
     symptoms_description: Optional[str] = None,
     farm_id: Optional[str] = None,
-    allow_demo: bool = False
+    allow_demo: bool = False,
+    task: str = "disease",
 ) -> Dict[str, Any]:
     """
     Standard entrypoint for crop disease image diagnostics with validation, provider routing,
@@ -379,15 +352,18 @@ def diagnose_crop_image(
             "checked_at": datetime.now(timezone.utc).isoformat()
         }
 
-    # 2. Provider resolution
-    provider = get_disease_provider(allow_demo=allow_demo)
+    try:
+        quality = image_quality(decode_image(image_bytes))
+    except InvalidImage as error:
+        return {"status": "INVALID_IMAGE", "diagnosis_status": "REJECTED", "error": str(error)}
+
+    provider = LocalVisionModelProvider(task) if task == "crop" else get_disease_provider(allow_demo=allow_demo)
 
     # 3. Model inference
-    pred = provider.predict(
-        image_bytes=image_bytes,
-        crop_hint=crop,
-        symptoms_description=symptoms_description
-    )
+    if quality["issues"] and provider.is_available():
+        pred = {**unassessed("REVIEW_REQUIRED"), "reason_code": "IMAGE_QUALITY"}
+    else:
+        pred = provider.predict(image_bytes=image_bytes, crop_hint=crop, symptoms_description=symptoms_description)
 
     # 4. Responsible advisory generation
     advisory = generate_disease_advisory(pred)
@@ -400,11 +376,15 @@ def diagnose_crop_image(
         "diagnosis": pred.get("condition"),
         "confidence": pred.get("confidence", 0.0),
         "model_version": pred.get("model_version"),
+        "scientific_name": pred.get("scientific_name"),
+        "top_predictions": pred.get("top_predictions", []),
+        "severity": None,
+        "image_quality": quality,
         "model_deployed": pred.get("model_deployed", False),
         "recommended_action": pred.get("recommended_action"),
         "limitations": pred.get("limitations", []),
         "explainability": {
-            "reason": "Responsible AI safety guardrail: Refuses to hallucinate plant pathology when model weights are unlinked."
+            "reason": "Responsible AI screening uses the configured model and abstains when a result is unavailable or uncertain."
         },
         "farm_id": farm_id,
         "filename": val_res.get("filename"),

@@ -250,7 +250,7 @@ def test_graceful_degradation_incomplete_soil_data():
     assert len(res["confidence"]["metadata"]["missing_core_fields"]) >= 3
     assert len(res["crop_suitability"]) > 0
 
-def test_honest_satellite_and_disease_guardrails():
+def test_honest_satellite_and_disease_guardrails(valid_leaf_png):
     """Ensures satellite and disease diagnostic abstractions do not fabricate predictions."""
     sat_obs = get_observation(19.26, 76.77, "2026-09-01", "2026-09-30")
     assert sat_obs["status"] == "NOT_CONNECTED"
@@ -258,7 +258,7 @@ def test_honest_satellite_and_disease_guardrails():
     assert "disconnected" in sat_obs["message"].lower()
 
     # Image disease diagnostic guardrail (must be >= 1024 bytes)
-    valid_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 2000
+    valid_png = valid_leaf_png
     diag = diagnose_crop_image(valid_png, "sample.png", "Cotton", "Leaf curl")
     assert diag["status"] == "MODEL_NOT_DEPLOYED"
     assert diag["diagnosis_status"] == "NOT_ASSESSED"

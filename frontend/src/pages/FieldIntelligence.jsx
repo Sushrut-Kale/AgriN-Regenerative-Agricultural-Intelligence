@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
 import HeaderNav from '../components/HeaderNav'
 import AddYourFieldModal from '../components/AddYourFieldModal'
+import { getSavedFields } from '../services/fieldKeys'
 import {
   MapPin, AlertTriangle, Droplets, Thermometer,
   Layers, ArrowUpRight, Plus, RefreshCw, Cpu,
@@ -82,7 +83,8 @@ export default function FieldIntelligence() {
 
   const loadPersistedFields = async () => {
         try {
-          const persisted = await getFieldsForFarm('farm-parbhani-01')
+          const legacy = await getFieldsForFarm('farm-parbhani-01')
+          const persisted = [...(legacy || []), ...getSavedFields()]
           if (Array.isArray(persisted) && persisted.length > 0) {
             const mapped = persisted.map(f => ({
               id: f.field_id,

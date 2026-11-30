@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, File, UploadFile, Form
 from sqlalchemy.orm import Session
+from backend.app.api.routes_vision import screen_upload
 
 from backend.app.database.db import (
     get_db, FarmerSession, SoilRecord, EnvRecord, PredictionRecord,
@@ -40,7 +41,6 @@ try:
     from backend.app.services.regenerative_advisor import advise_regenerative_practices
     from backend.app.services.farm_resilience import calculate_farm_resilience
     from backend.app.services.agrin_intelligence import run_full_agricultural_intelligence
-    from backend.app.services.disease_service import diagnose_crop_image, get_disease_provider
     from backend.app.services.satellite_service import (
         get_satellite_status_report,
         get_satellite_observation,
@@ -57,7 +57,6 @@ except ImportError:
     from app.services.regenerative_advisor import advise_regenerative_practices
     from app.services.farm_resilience import calculate_farm_resilience
     from app.services.agrin_intelligence import run_full_agricultural_intelligence
-    from app.services.disease_service import diagnose_crop_image, get_disease_provider
     from app.services.satellite_service import (
         get_satellite_status_report,
         get_satellite_observation,
@@ -511,30 +510,13 @@ async def diagnose_crop_disease(
     Strictly returns MODEL_NOT_DEPLOYED when trained vision weights are unlinked.
     Enforces payload size bounds and safe extension whitelist.
     """
-    import os
-    filename = file.filename or "leaf.jpg"
-    ext = os.path.splitext(filename.lower())[1]
-    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid image extension '{ext}'. Permitted extensions: .jpg, .jpeg, .png, .webp"
-        )
-
-    # Read with 10MB max ceiling to protect against memory exhaustion
-    max_bytes = 10 * 1024 * 1024
-    content = await file.read(max_bytes + 1)
-    if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail="File size exceeds maximum allowable limit of 10 MB.")
-    if len(content) < 64:
+    if not (file.filename or "").lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        raise HTTPException(status_code=400, detail="Permitted extensions: .jpg, .jpeg, .png, .webp")
+    if file.size is not None and file.size < 64:
         raise HTTPException(status_code=400, detail="Uploaded file is corrupt or too small (< 64 bytes).")
-
-    result = diagnose_crop_image(
-        image_bytes=content,
-        filename=filename,
-        crop=crop,
-        symptoms_description=symptoms,
-        farm_id=farm_id
-    )
+    result = await screen_upload(file, crop=crop, symptoms=symptoms, farm_id=farm_id)
+    if result.get("error", "").startswith("Image payload exceeds"):
+        raise HTTPException(status_code=413, detail="File size exceeds maximum allowable limit of 10 MB.")
     return result
 
 
@@ -837,15 +819,7 @@ async def diagnose_leaf_image(
     Diagnostic endpoint with strict file validation, magic byte checks,
     local model triage, and IPM cultural management advisories.
     """
-    file_bytes = await file.read()
-    return diagnose_crop_image(
-        image_bytes=file_bytes,
-        filename=file.filename or "leaf.jpg",
-        crop=crop_hint,
-        symptoms_description=symptoms,
-        farm_id=farm_id,
-        allow_demo=allow_demo
-    )
+    return await screen_upload(file, crop=crop_hint, symptoms=symptoms, farm_id=farm_id, allow_demo=allow_demo)
 
 
 # ── 22. Agricultural Knowledge Graph Query (Phase 4 Requirement 16 & 17) ──────

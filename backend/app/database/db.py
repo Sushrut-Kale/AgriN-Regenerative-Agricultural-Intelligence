@@ -8,9 +8,10 @@ import os
 import uuid
 from datetime import datetime
 from sqlalchemy import (
-    create_engine, Column, Integer, Float, String,
-    Boolean, DateTime, Text, JSON
+    create_engine, Column, Integer, Float, String, inspect, text,
+    Boolean, DateTime, Text, JSON, Index
 )
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(
@@ -18,7 +19,15 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(
 
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'backend', 'farmfriend.db')}")
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+database_url = make_url(DATABASE_URL)
+if database_url.drivername in {"postgres", "postgresql"}:
+    database_url = database_url.set(drivername="postgresql+psycopg")
+
+engine = create_engine(
+    database_url,
+    connect_args={"check_same_thread": False} if database_url.get_backend_name() == "sqlite" else {},
+    pool_pre_ping=True,
+)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
@@ -190,39 +199,44 @@ class AdvisoryFeedbackRecord(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+def ensure_schema(connection):
+    """Create the baseline and add columns that predate the Alembic migration history."""
+    import backend.app.database.ecosystem_models  # noqa: F401
+    import backend.app.database.field_models  # noqa: F401
+    import backend.app.database.iot_models  # noqa: F401
+
+    Base.metadata.create_all(bind=connection)
+    tables = {
+        "iot_fields": {
+            "access_key_hash": "VARCHAR(64)", "current_crop": "VARCHAR(100)",
+            "growth_stage": "VARCHAR(100)", "boundary_geojson": "JSON",
+        },
+        "farmer_sessions": {
+            "country": "TEXT DEFAULT 'India'", "sub_district": "TEXT", "village": "TEXT",
+            "latitude": "REAL", "longitude": "REAL", "area_hectares": "REAL",
+            "boundary_geojson": "JSON", "agro_climatic_zone": "TEXT",
+        },
+    }
+    inspector = inspect(connection)
+    for table, definitions in tables.items():
+        existing = {column["name"] for column in inspector.get_columns(table)}
+        for name, kind in definitions.items():
+            if name not in existing:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {kind}"))
+
+    # SQLAlchemy's table creation does not add indexes to an existing table.
+    telemetry_table = Base.metadata.tables["iot_telemetry_records"]
+    index_name = "uq_telemetry_records_payload_hash"
+    index = next((index for index in telemetry_table.indexes if index.name == index_name), None)
+    if index is None:
+        index = Index(index_name, telemetry_table.c.payload_hash, unique=True)
+    index.create(connection, checkfirst=True)
+
+
 def init_db():
-    """Create all tables and perform non-destructive schema migrations."""
-    # Import IoT and Ecosystem models to register them on Base.metadata
-    try:
-        import backend.app.database.iot_models  # noqa: F401
-        import backend.app.database.ecosystem_models  # noqa: F401
-    except ImportError:
-        pass
-    Base.metadata.create_all(bind=engine)
-    
-    # Non-destructive migration for newly added geographic and boundary columns in existing SQLite DB
-    try:
-        from sqlalchemy import inspect, text
-        inspector = inspect(engine)
-        if "farmer_sessions" in inspector.get_table_names():
-            existing_cols = {col["name"] for col in inspector.get_columns("farmer_sessions")}
-            new_columns = [
-                ("country", "TEXT DEFAULT 'India'"),
-                ("sub_district", "TEXT"),
-                ("village", "TEXT"),
-                ("latitude", "REAL"),
-                ("longitude", "REAL"),
-                ("area_hectares", "REAL"),
-                ("boundary_geojson", "TEXT"),
-                ("agro_climatic_zone", "TEXT"),
-            ]
-            with engine.connect() as conn:
-                for col_name, col_type in new_columns:
-                    if col_name not in existing_cols:
-                        conn.execute(text(f"ALTER TABLE farmer_sessions ADD COLUMN {col_name} {col_type}"))
-                conn.commit()
-    except Exception as e:
-        print(f"Notice: Non-destructive DB migration check: {e}")
+    """Support existing lightweight SQLite workflows with additive startup schema setup."""
+    with engine.begin() as connection:
+        ensure_schema(connection)
 
 
 def get_db():

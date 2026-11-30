@@ -11,14 +11,17 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 sys.path.insert(0, BASE_DIR)
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from backend.app.database.db import init_db
+from backend.app.database.db import engine, init_db
 from backend.app.api import (
     routes_farmer, routes_prediction, routes_whatif,
     routes_ai, routes_analytics, routes_feedback, routes_intelligence,
-    routes_iot, routes_crops, routes_synthetic,
+    routes_iot, routes_crops, routes_synthetic, routes_vision, routes_fields_v3,
     routes_soil_intelligence, routes_marketplace, routes_farmer_economics
 )
 
@@ -72,7 +75,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Device-Token", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "X-Device-Token", "X-Field-Token", "X-Request-ID"],
 )
 
 # ── Routers ───────────────────────────────────────────────────────────────────
@@ -83,6 +86,8 @@ app.include_router(routes_ai.router, prefix="/api", tags=["AI Explanation"])
 app.include_router(routes_analytics.router, prefix="/api", tags=["Analytics"])
 app.include_router(routes_feedback.router, prefix="/api", tags=["Feedback"])
 app.include_router(routes_intelligence.router, prefix="/api", tags=["Agricultural Intelligence & Provenance"])
+app.include_router(routes_fields_v3.router, prefix="/api", tags=["Field workspace"])
+app.include_router(routes_vision.router, prefix="/api", tags=["AgriScan"])
 app.include_router(routes_iot.router, prefix="/api", tags=["IoT & Hardware"])
 app.include_router(routes_crops.router, prefix="/api", tags=["Crop Catalogue & Knowledge"])
 app.include_router(routes_synthetic.router, prefix="/api", tags=["Synthetic Data Engine"])
@@ -109,3 +114,18 @@ def root():
 @app.get("/health", tags=["Health"])
 def health():
     return {"status": "ok"}
+
+@app.get("/api/health/live", tags=["Health"])
+def liveness():
+    return {"status": "ok"}
+
+
+@app.get("/api/health/ready", tags=["Health"])
+@app.get("/api/system/health", tags=["Health"])
+def readiness():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return JSONResponse({"status": "unavailable", "database": "unavailable"}, status_code=503)
+    return {"status": "ready", "database": "ok"}

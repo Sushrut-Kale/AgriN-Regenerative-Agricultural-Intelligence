@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { translations } from '../i18n/translations'
+import { agrinV3 } from '../i18n/agrinV3'
 
 const LanguageContext = createContext(null)
 
@@ -29,6 +30,7 @@ export function LanguageProvider({ children }) {
   }
 
   const t = (key, fallback) => {
+    if (agrinV3[language]?.[key]) return agrinV3[language][key]
     const langDict = translations[language] || translations.en
     if (langDict && langDict[key] !== undefined) {
       return langDict[key]

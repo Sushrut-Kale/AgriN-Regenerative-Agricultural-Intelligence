@@ -1,0 +1,70 @@
+name: AgriN checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r requirements.txt ruff
+      - run: ruff check --select E9,F63,F7,F82 backend ml tests
+      - run: alembic upgrade head
+      - run: python -m ml.train
+      - run: pytest -q
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run browser integration checks
+        run: |
+          python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > /tmp/agrin-api.log 2>&1 &
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 4173 > /tmp/agrin-ui.log 2>&1 &
+          curl --retry 12 --retry-all-errors --retry-delay 1 --fail http://127.0.0.1:4173/api/health/ready
+          npm --prefix frontend run test:e2e
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agrin
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: agrin
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U agrin" --health-interval 5s --health-timeout 5s --health-retries 8
+    env:
+      DATABASE_URL: postgresql+psycopg://agrin:test-only-password@127.0.0.1:5432/agrin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: alembic upgrade head
+      - run: pytest -q tests/test_agrin_v3.py tests/test_firmware_backend_contract.py tests/test_full_telemetry_lifecycle_e2e.py
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install platformio
+      - run: pio run -d firmware/wokwi
+      - run: pio run -d firmware

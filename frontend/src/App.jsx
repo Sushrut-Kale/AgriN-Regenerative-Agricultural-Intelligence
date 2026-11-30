@@ -1,5 +1,9 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { useState } from 'react'
+import { lazy, Suspense } from 'react'
+import MobileNavigation from './components/MobileNavigation'
+
+const AgriScan = lazy(() => import('./pages/AgriScan'))
+const FieldWorkspace = lazy(() => import('./pages/FieldWorkspace'))
 
 // Core Pages
 import Home from './pages/Home'
@@ -36,9 +40,12 @@ export default function App() {
       <UserModeProvider>
         <AppProvider>
           <BrowserRouter>
+            <Suspense fallback={null}>
             <Routes>
               {/* Public Landing Page */}
               <Route path="/" element={<Home />} />
+              <Route path="/fields" element={<FieldWorkspace />} />
+              <Route path="/fields/:fieldId" element={<FieldWorkspace />} />
               <Route path="/field-intelligence" element={<FieldIntelligence />} />
 
               {/* Scientific Modules */}
@@ -47,6 +54,7 @@ export default function App() {
               <Route path="/economics" element={<FarmEconomics />} />
               <Route path="/crop-planner" element={<CropPlanner />} />
               <Route path="/crop-explorer" element={<CropExplorer />} />
+              <Route path="/crop-scanner" element={<AgriScan />} />
               <Route path="/agrivision" element={<AgriVision />} />
               <Route path="/regenerative" element={<RegenerativeScore />} />
 
@@ -69,6 +77,8 @@ export default function App() {
               {/* Catch-all redirect */}
               <Route path="*" element={<Navigate to="/field-intelligence" replace />} />
             </Routes>
+            </Suspense>
+            <MobileNavigation />
           </BrowserRouter>
         </AppProvider>
       </UserModeProvider>

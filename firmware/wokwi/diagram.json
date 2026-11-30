@@ -1,35 +1,263 @@
 {
   "version": 1,
-  "author": "AgriN Engineering Team",
+  "author": "Team TerraByte - AgriSense IoT",
   "editor": "wokwi",
   "parts": [
-    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
-    { "type": "wokwi-potentiometer", "id": "pot_moisture", "top": -120, "left": -180, "attrs": { "label": "Soil Moisture Probe" } },
-    { "type": "wokwi-potentiometer", "id": "pot_ph", "top": -120, "left": -20, "attrs": { "label": "Soil pH Probe (Buffer Sim)" } },
-    { "type": "wokwi-potentiometer", "id": "pot_ec", "top": -120, "left": 140, "attrs": { "label": "Soil EC Probe (KCl Sim)" } },
-    { "type": "wokwi-ds18b20", "id": "temp_sensor", "top": 180, "left": -180, "attrs": { "label": "DS18B20 Soil Temp" } },
-    { "type": "wokwi-resistor", "id": "r_pullup", "top": 120, "left": -140, "attrs": { "value": "4700" } },
-    { "type": "wokwi-led", "id": "led_status", "top": 160, "left": 80, "attrs": { "color": "green", "label": "Telemetry Ingest Active" } }
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 19.2,
+      "left": -4.76,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-ds18b20",
+      "id": "temp1",
+      "top": -120,
+      "left": 180,
+      "attrs": {
+        "temperature": "26"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_pullup",
+      "top": -40,
+      "left": 140,
+      "attrs": {
+        "value": "4700"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_moist",
+      "top": -110,
+      "left": -180,
+      "attrs": {
+        "value": "550"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_ph",
+      "top": 10,
+      "left": -180,
+      "attrs": {
+        "value": "500"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_ec",
+      "top": 130,
+      "left": -180,
+      "attrs": {
+        "value": "350"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled1",
+      "top": 40,
+      "left": 180,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_ok",
+      "top": 180,
+      "left": 180,
+      "attrs": {
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_ok",
+      "top": 220,
+      "left": 120,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_alert",
+      "top": 180,
+      "left": 240,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_alert",
+      "top": 250,
+      "left": 120,
+      "attrs": {
+        "value": "220"
+      }
+    }
   ],
   "connections": [
-    [ "esp:TX", "$serialMonitor:RX", "", [] ],
-    [ "esp:RX", "$serialMonitor:TX", "", [] ],
-    [ "esp:3V3", "pot_moisture:VCC", "red", [ "v0" ] ],
-    [ "esp:GND.1", "pot_moisture:GND", "black", [ "v0" ] ],
-    [ "esp:3V3", "pot_ph:VCC", "red", [ "v0" ] ],
-    [ "esp:GND.1", "pot_ph:GND", "black", [ "v0" ] ],
-    [ "esp:3V3", "pot_ec:VCC", "red", [ "v0" ] ],
-    [ "esp:GND.1", "pot_ec:GND", "black", [ "v0" ] ],
-    [ "pot_moisture:SIG", "esp:34", "blue", [ "h0" ] ],
-    [ "pot_ph:SIG", "esp:35", "green", [ "h0" ] ],
-    [ "pot_ec:SIG", "esp:32", "orange", [ "h0" ] ],
-    [ "esp:3V3", "temp_sensor:VCC", "red", [ "v0" ] ],
-    [ "esp:GND.2", "temp_sensor:GND", "black", [ "v0" ] ],
-    [ "temp_sensor:DQ", "esp:4", "purple", [ "v0" ] ],
-    [ "esp:3V3", "r_pullup:1", "red", [ "h0" ] ],
-    [ "temp_sensor:DQ", "r_pullup:2", "purple", [ "h0" ] ],
-    [ "esp:2", "led_status:A", "green", [ "v0" ] ],
-    [ "esp:GND.2", "led_status:C", "black", [ "v0" ] ]
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "temp1:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "temp1:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "temp1:DQ",
+      "esp:4",
+      "orange",
+      []
+    ],
+    [
+      "r_pullup:1",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "r_pullup:2",
+      "temp1:DQ",
+      "orange",
+      []
+    ],
+    [
+      "pot_moist:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_moist:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_moist:SIG",
+      "esp:34",
+      "blue",
+      []
+    ],
+    [
+      "pot_ph:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_ph:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_ph:SIG",
+      "esp:35",
+      "purple",
+      []
+    ],
+    [
+      "pot_ec:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_ec:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_ec:SIG",
+      "esp:32",
+      "yellow",
+      []
+    ],
+    [
+      "oled1:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "oled1:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "oled1:SDA",
+      "esp:21",
+      "green",
+      []
+    ],
+    [
+      "oled1:SCL",
+      "esp:22",
+      "cyan",
+      []
+    ],
+    [
+      "esp:26",
+      "r_ok:1",
+      "green",
+      []
+    ],
+    [
+      "r_ok:2",
+      "led_ok:A",
+      "green",
+      []
+    ],
+    [
+      "led_ok:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:27",
+      "r_alert:1",
+      "red",
+      []
+    ],
+    [
+      "r_alert:2",
+      "led_alert:A",
+      "red",
+      []
+    ],
+    [
+      "led_alert:C",
+      "esp:GND.2",
+      "black",
+      []
+    ]
   ],
   "dependencies": {}
 }

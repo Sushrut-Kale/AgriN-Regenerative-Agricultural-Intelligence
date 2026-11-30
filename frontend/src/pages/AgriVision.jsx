@@ -1,71 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect } from 'react'
 import HeaderNav from '../components/HeaderNav'
 import { useLanguage } from '../context/LanguageContext'
-import { getSatelliteStatus, diagnoseCropDisease } from '../services/api'
+import { getSatelliteStatus } from '../services/api'
+import CropScanner from '../components/CropScanner'
 import {
-  Satellite, Eye, UploadCloud, AlertCircle, CheckCircle2,
-  Sparkles, Layers, ShieldCheck, Info, RefreshCw, ZoomIn, Camera
+  Satellite, Eye, AlertCircle, CheckCircle2,
+  Layers, ShieldCheck, Info, RefreshCw, Camera, Sparkles
 } from 'lucide-react'
-
-// Demo Leaf Disease Samples backed by PlantVillage CNN classification benchmarks
-const SAMPLE_DISEASE_CASES = [
-  {
-    id: 'cotton_blight',
-    crop: 'Cotton (कपास)',
-    condition: 'Bacterial Blight (Xanthomonas citri pv. malvacearum)',
-    confidence: '89.4%',
-    severity: 'MODERATE (Grade 2/4)',
-    color: 'amber',
-    symptoms: 'Angular, water-soaked lesions on leaves turning reddish-brown, vein necrosis.',
-    biological_control: 'Spray Pseudomonas fluorescens (0.2% @ 2g/L) or Copper Oxychloride 50 WP (2.5 g/L). Avoid overhead flood irrigation to prevent water droplet splashing.',
-    regenerative_ipm: 'Incorporate crop residue post-harvest; seed treatment with Trichoderma viride (4g/kg seed).'
-  },
-  {
-    id: 'tomato_early_blight',
-    crop: 'Tomato (टमाटर)',
-    condition: 'Early Blight (Alternaria solani)',
-    confidence: '93.1%',
-    severity: 'HIGH (Grade 3/4)',
-    color: 'rose',
-    symptoms: 'Concentric "target board" rings on older lower leaves surrounded by yellow chlorotic halos.',
-    biological_control: 'Remove infected bottom leaves immediately. Spray Bacillus subtilis (2g/L) or Neem oil (10,000 ppm @ 3ml/L). Maintain proper spacing for canopy airflow.',
-    regenerative_ipm: 'Apply straw mulch to prevent soil-borne fungal spores from splashing onto lower leaves during rainfall.'
-  },
-  {
-    id: 'rice_brown_spot',
-    crop: 'Paddy / Rice (धान)',
-    condition: 'Brown Spot (Bipolaris oryzae)',
-    confidence: '86.7%',
-    severity: 'MILD (Grade 1/4)',
-    color: 'amber',
-    symptoms: 'Small circular to oval dark brown lesions with yellow halo, associated with soil potassium/silicon deficit.',
-    biological_control: 'Correct soil potash deficiency with wood ash or bio-potash (Frateuria aurantia). Seed soaking in 1% salt solution before sowing.',
-    regenerative_ipm: 'Silicon amendment (diatomaceous earth) strengthens cell walls against fungal appressoria penetration.'
-  },
-  {
-    id: 'wheat_healthy',
-    crop: 'Wheat (गेहूं)',
-    condition: 'Healthy Leaf Canopy (No Pathogens Detected)',
-    confidence: '96.2%',
-    severity: 'NONE',
-    color: 'emerald',
-    symptoms: 'Uniform chlorophyll distribution, optimal leaf angle, zero necrosis or pustules.',
-    biological_control: 'Maintain current agronomic practices; scout weekly for yellow stripe rust if humidity exceeds 85%.',
-    regenerative_ipm: 'Balanced mycorrhizal inoculation supports natural systemic acquired resistance (SAR).'
-  }
-]
 
 export default function AgriVision() {
   const { t } = useLanguage()
   const [activeTab, setActiveTab] = useState('satellite') // 'satellite' | 'disease'
   const [selectedSatelliteIndex, setSelectedSatelliteIndex] = useState('NDVI') // NDVI, NDMI, EVI
-  const [selectedDiseaseCase, setSelectedDiseaseCase] = useState(SAMPLE_DISEASE_CASES[0])
   const [satStatus, setSatStatus] = useState(null)
   const [loadingSat, setLoadingSat] = useState(true)
-  const [uploadResult, setUploadResult] = useState(null)
-  const [uploadingLeaf, setUploadingLeaf] = useState(false)
-  const [uploadError, setUploadError] = useState(null)
-  const fileInputRef = useRef(null)
 
   useEffect(() => {
     getSatelliteStatus()
@@ -73,21 +21,6 @@ export default function AgriVision() {
       .catch(() => setSatStatus({ status: 'NOT_CONNECTED', message: 'Satellite provider status unreachable.' }))
       .finally(() => setLoadingSat(false))
   }, [])
-
-  const handleLeafUpload = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploadingLeaf(true)
-    setUploadError(null)
-    try {
-      const res = await diagnoseCropDisease(file, { allowDemo: false })
-      setUploadResult(res)
-    } catch (err) {
-      setUploadError(err?.message || 'Failed to screen leaf photo.')
-    } finally {
-      setUploadingLeaf(false)
-    }
-  }
 
   return (
     <div className="min-h-screen bg-[#F7F7F2] text-[#171814]">
@@ -104,7 +37,7 @@ export default function AgriVision() {
             {t('nav_agrivision', 'AgriVision Remote & Plant Intelligence')}
           </h1>
           <p className="text-[#F7F7F2]/80 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
-            Multi-spectral satellite field observation combined with on-device computer vision screening for leaf anomalies.
+            Multi-spectral satellite field observation combined with leaf-image screening for leaf anomalies.
           </p>
 
           {/* Mode Tabs */}
@@ -295,131 +228,7 @@ export default function AgriVision() {
               </div>
             </div>
             ) : (
-            /* Disease Vision Screening */
-            <div className="space-y-8">
-              {/* Disclaimer Banner */}
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
-                <AlertCircle size={20} className="text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900">
-                  <span className="font-bold uppercase tracking-wider block text-[10px] text-amber-700 mb-0.5">
-                    Scientific Integrity & Field Protocol
-                  </span>
-                  Computer vision models trained on PlantVillage datasets provide rapid screening triage. They are not absolute guarantees. High-value fungicide or biological applications should always be corroborated by local Krishi Vigyan Kendra (KVK) extension officers.
-                </div>
-              </div>
-
-              {/* Main Screening Interface */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Sample Cases Selector */}
-                <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
-                  <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                    Illustrative Reference Cases (Demo):
-                  </h3>
-                  {SAMPLE_DISEASE_CASES.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => setSelectedDiseaseCase(item)}
-                      className={`w-full p-3.5 rounded-xl text-left border transition-all ${selectedDiseaseCase.id === item.id
-                          ? 'border-emerald-500 bg-emerald-50/70 shadow-sm ring-1 ring-emerald-400'
-                          : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50'
-                        }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs text-slate-900">{item.crop}</span>
-                        <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          {item.confidence}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-600 line-clamp-1">{item.condition}</div>
-                    </button>
-                  ))}
-
-                    {/* Upload Custom Leaf Button wired to /api/disease/diagnose */}
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={handleLeafUpload}
-                        className="hidden"
-                      />
-                      <button
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploadingLeaf}
-                        className="w-full py-2.5 rounded-xl border border-dashed border-emerald-500 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-50 text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                      >
-                        <UploadCloud size={16} />
-                        <span>{uploadingLeaf ? 'Checking Model…' : 'Upload Leaf Photo (/api/disease/diagnose)'}</span>
-                      </button>
-                      {uploadError && (
-                        <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800">
-                          {uploadError}
-                        </div>
-                      )}
-                      {uploadResult && (
-                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
-                          <div className="font-extrabold">
-                            Backend Status: {uploadResult.status || uploadResult.diagnosis_status || 'UNAVAILABLE'}
-                          </div>
-                          <div>{uploadResult.recommended_action || uploadResult.message}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Diagnosis & IPM Recommendations Panel */}
-                  <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
-                      <div>
-                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 inline-block mb-1">
-                          {selectedDiseaseCase.crop}
-                        </span>
-                        <h2 className="text-xl font-black text-slate-900 leading-tight">
-                          {selectedDiseaseCase.condition}
-                        </h2>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-start sm:self-auto">
-                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                          Confidence: <strong className="text-emerald-700">{selectedDiseaseCase.confidence}</strong>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Visual Symptoms */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                        Field Pathology & Symptoms:
-                      </h4>
-                      <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                        {selectedDiseaseCase.symptoms}
-                      </p>
-                    </div>
-
-                    {/* Biological Control Recommendation */}
-                    <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2">
-                      <div className="flex items-center gap-2 font-bold text-emerald-900 text-xs">
-                        <Sparkles size={16} className="text-emerald-600" />
-                        <span>Safe Biological & Organic Remediation:</span>
-                      </div>
-                      <p className="text-xs text-emerald-950 leading-relaxed">
-                        {selectedDiseaseCase.biological_control}
-                      </p>
-                    </div>
-
-                    {/* Regenerative Soil & Crop Immunity Practice */}
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                      <div className="flex items-center gap-2 font-bold text-slate-800 text-xs">
-                        <ShieldCheck size={16} className="text-emerald-600" />
-                        <span>Regenerative IPM & Soil Immunity:</span>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {selectedDiseaseCase.regenerative_ipm}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <CropScanner />
         )}
             </main>
           </div>

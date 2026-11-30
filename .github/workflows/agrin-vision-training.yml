@@ -1,0 +1,31 @@
+name: Train AgriScan models
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs (full color PlantVillage dataset)
+        required: true
+        default: 25
+        type: number
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r ml/vision/requirements.txt
+      - name: Train and evaluate
+        env:
+          EPOCHS: ${{ inputs.epochs }}
+        run: |
+          python -m ml.vision.train --epochs "$EPOCHS" --version "plantvillage-${GITHUB_RUN_ID}" --output ml/vision/artifacts/training
+          python -m ml.vision.evaluate_field --artifacts ml/vision/artifacts/training
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agriscan-models
+          path: ml/vision/artifacts/training

@@ -218,14 +218,14 @@ def test_farm_resilience_index_breakdown():
 
 # ── 7. Crop Disease Diagnostic Architecture Tests ─────────────────────────────
 
-def test_disease_image_validation_and_model_not_deployed():
+def test_disease_image_validation_and_model_not_deployed(valid_leaf_png):
     # Invalid extension
     inv = validate_image_payload("test.txt", b"dummy plain text content")
     assert inv["valid"] is False
     assert "Unsupported image format" in inv["error"]
 
     # Valid PNG image bytes (small dummy PNG)
-    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 2000
+    png_bytes = valid_leaf_png
     val = validate_image_payload("leaf.png", png_bytes)
     assert val["valid"] is True
     assert val["format"] == "PNG"

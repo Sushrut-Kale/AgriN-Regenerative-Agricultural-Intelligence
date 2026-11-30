@@ -7,20 +7,23 @@ and field management.
 All routes are prefixed with /api in main.py.
 """
 
+import asyncio
 import logging
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from backend.app.database.db import get_db
+from backend.app.database.db import SessionLocal, get_db
 from backend.app.models.iot_schemas import (
     DeviceRegistrationRequest, DeviceRegistrationResponse,
     DeviceStatusResponse, DeviceStatusUpdateRequest,
     DeviceHeartbeatRequest, DeviceHeartbeatResponse,
     TelemetryIngestRequest, TelemetryIngestResponse,
     TelemetryHistoryResponse, LatestTelemetryResponse,
-    FieldCreateRequest, FieldResponse,
+    FieldCreateRequest, FieldResponse, FieldRegistrationResponse,
     SensorConfigSchema,
 )
 from backend.app.services import iot_service
@@ -28,6 +31,14 @@ from backend.app.services import iot_service
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def authorize_device_read(
+    device_id: str,
+    token: str | None = Header(default=None, alias="X-Device-Token"),
+    db: Session = Depends(get_db),
+):
+    iot_service.authorize_device_read(db, device_id, token)
 
 
 # ── Device endpoints ──────────────────────────────────────────────────────────
@@ -41,17 +52,24 @@ router = APIRouter()
 )
 def register_device(
     request: DeviceRegistrationRequest,
+    field_token: str | None = Header(default=None, alias="X-Field-Token"),
     db: Session = Depends(get_db),
 ):
     """Register a new ESP32 / IoT device on the platform."""
-    return iot_service.register_device(db, request)
+    return iot_service.register_device(db, request, field_token)
 
 
 @router.get(
     "/devices/{device_id}",
+    dependencies=[Depends(authorize_device_read)],
     response_model=DeviceStatusResponse,
     summary="Get device status",
     tags=["IoT — Devices"],
+)
+@router.get(
+    "/devices/{device_id}/health",
+    response_model=DeviceStatusResponse,
+    dependencies=[Depends(authorize_device_read)],
 )
 def get_device(
     device_id: str,
@@ -96,6 +114,7 @@ def receive_heartbeat(
 
 @router.get(
     "/devices/{device_id}/sensors",
+    dependencies=[Depends(authorize_device_read)],
     response_model=List[SensorConfigSchema],
     summary="List sensor configs for a device",
     tags=["IoT — Devices"],
@@ -132,6 +151,7 @@ def ingest_telemetry(
 
 @router.get(
     "/telemetry/{device_id}/history",
+    dependencies=[Depends(authorize_device_read)],
     response_model=TelemetryHistoryResponse,
     summary="Paginated telemetry history",
     tags=["IoT — Telemetry"],
@@ -148,6 +168,7 @@ def telemetry_history(
 
 @router.get(
     "/telemetry/{device_id}/latest",
+    dependencies=[Depends(authorize_device_read)],
     response_model=LatestTelemetryResponse,
     summary="Latest telemetry reading",
     tags=["IoT — Telemetry"],
@@ -160,11 +181,52 @@ def latest_telemetry(
     return iot_service.get_latest_telemetry(db, device_id)
 
 
+@router.get("/telemetry/{device_id}/summary", dependencies=[Depends(authorize_device_read)])
+def telemetry_summary(device_id: str, db: Session = Depends(get_db)):
+    latest = iot_service.get_latest_telemetry(db, device_id)
+    return {
+        "device": iot_service.get_device_status(db, device_id),
+        "latest": latest,
+        "active_measurements": sum(
+            row.get("is_valid") is True and row.get("calibrated_value") is not None
+            for row in latest.measurements or []
+        ),
+    }
+
+
+@router.get("/telemetry/{device_id}/stream", dependencies=[Depends(authorize_device_read)])
+async def telemetry_stream(request: Request, device_id: str):
+    def read_latest():
+        with SessionLocal() as db:
+            return iot_service.get_latest_telemetry(db, device_id)
+
+    async def events():
+        last_id = request.headers.get("last-event-id")
+        yield "retry: 5000\n\n"
+        idle = 0
+        while not await request.is_disconnected():
+            latest = await run_in_threadpool(read_latest)
+            if latest.telemetry_id and latest.telemetry_id != last_id:
+                last_id = latest.telemetry_id
+                yield f"id: {last_id}\nevent: telemetry\ndata: {latest.model_dump_json()}\n\n"
+                idle = 0
+            elif idle >= 5:
+                yield ": keepalive\n\n"
+                idle = 0
+            await asyncio.sleep(3)
+            idle += 1
+
+    return StreamingResponse(
+        events(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
 # ── Field endpoints ───────────────────────────────────────────────────────────
 
 @router.post(
     "/fields",
-    response_model=FieldResponse,
+    response_model=FieldRegistrationResponse,
     status_code=201,
     summary="Create a new agricultural field",
     tags=["IoT — Fields"],
@@ -185,7 +247,8 @@ def create_field(
 )
 def list_fields(
     farm_id: str,
+    field_token: str | None = Header(default=None, alias="X-Field-Token"),
     db: Session = Depends(get_db),
 ):
     """Return all fields belonging to a farm."""
-    return iot_service.list_fields(db, farm_id)
+    return iot_service.list_fields(db, farm_id, field_token)

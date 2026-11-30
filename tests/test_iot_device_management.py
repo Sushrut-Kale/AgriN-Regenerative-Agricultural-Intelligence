@@ -104,7 +104,7 @@ def test_field_creation_and_listing():
     assert field_data["field_id"] is not None
 
     # List fields
-    list_resp = client.get(f"/api/fields/{farm_id}")
+    list_resp = client.get(f"/api/fields/{farm_id}", headers={"X-Field-Token": field_data["field_token"]})
     assert list_resp.status_code == 200
     fields = list_resp.json()
     assert len(fields) >= 1
@@ -185,7 +185,13 @@ def test_telemetry_ingest_valid_measured(test_farm_and_device):
 
 
 def test_telemetry_ingest_synthetic_flagged(test_farm_and_device):
-    dev = test_farm_and_device
+    registration = client.post("/api/devices/register", json={
+        "farm_id": test_farm_and_device["farm_id"],
+        "name": "Wokwi test node",
+        "hardware_profile": "WOKWI_SIMULATION",
+    })
+    assert registration.status_code == 201
+    dev = registration.json()
     payload = {
         "device_id": dev["device_id"],
         "farm_id": dev["farm_id"],
@@ -305,7 +311,7 @@ def test_device_heartbeat_and_status(test_farm_and_device):
     assert hb_data["device_id"] == dev["device_id"]
 
     # Retrieve updated device status
-    status_resp = client.get(f"/api/devices/{dev['device_id']}")
+    status_resp = client.get(f"/api/devices/{dev['device_id']}", headers={"X-Device-Token": dev["api_key"]})
     assert status_resp.status_code == 200
     status_data = status_resp.json()
     assert status_data["device_id"] == dev["device_id"]
@@ -320,13 +326,13 @@ def test_device_heartbeat_and_status(test_farm_and_device):
 def test_telemetry_history_and_latest(test_farm_and_device):
     dev = test_farm_and_device
     # Get latest
-    latest_resp = client.get(f"/api/telemetry/{dev['device_id']}/latest")
+    latest_resp = client.get(f"/api/telemetry/{dev['device_id']}/latest", headers={"X-Device-Token": dev["api_key"]})
     assert latest_resp.status_code == 200
     latest_data = latest_resp.json()
     assert latest_data["device_id"] == dev["device_id"]
 
     # Get history
-    hist_resp = client.get(f"/api/telemetry/{dev['device_id']}/history?page=1&page_size=10")
+    hist_resp = client.get(f"/api/telemetry/{dev['device_id']}/history?page=1&page_size=10", headers={"X-Device-Token": dev["api_key"]})
     assert hist_resp.status_code == 200
     hist_data = hist_resp.json()
     assert hist_data["device_id"] == dev["device_id"]

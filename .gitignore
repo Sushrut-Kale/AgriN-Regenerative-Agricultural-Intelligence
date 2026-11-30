@@ -66,3 +66,8 @@ firmware/.pio/
 .env.local
 .env.production
 secrets.json
+firmware/wokwi/agrin_wokwi_config.h
+ml/vision/artifacts/
+ml/vision/data/
+frontend/playwright-report/
+frontend/test-results/

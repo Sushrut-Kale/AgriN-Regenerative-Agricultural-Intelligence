@@ -3,16 +3,20 @@
  * Centralized HTTP client for the FastAPI backend with timeouts and structured errors.
  */
 
-const BASE_URL = '/api';
+const configuredBase = (import.meta.env.VITE_API_BASE_URL || '/api').trim().replace(/\/+$/, '');
+const BASE_URL = configuredBase.endsWith('/api') ? configuredBase : `${configuredBase}/api`;
 const DEFAULT_TIMEOUT_MS = 15000;
 
+export const telemetryIngestURL = () => new URL(`${BASE_URL}/telemetry/ingest`, window.location.origin).href;
+
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = 'API_ERROR', detail = null } = {}) {
+  constructor(message, { status = 0, code = 'API_ERROR', detail = null, payload = null } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.payload = payload;
   }
 }
 
@@ -34,10 +38,20 @@ async function apiCall(endpoint, options = {}) {
       const contentType = response.headers.get('content-type') || '';
       let data = null;
       if (contentType.includes('application/json')) {
-        data = await response.json();
+        try {
+          data = await response.json();
+        } catch {
+          throw new ApiError('AgriN returned invalid JSON.', { status: response.status, code: 'INVALID_JSON' });
+        }
       } else {
-        const text = await response.text();
-        data = text ? { message: text } : {};
+        if (response.status === 204) return null;
+        if (response.ok || contentType.includes('text/html')) {
+          throw new ApiError('AgriN returned an unexpected response. Check the configured API URL.', {
+            status: response.status,
+            code: 'INVALID_CONTENT_TYPE',
+          });
+        }
+        data = { message: (await response.text()).slice(0, 250) };
       }
 
       if (!response.ok) {
@@ -53,6 +67,7 @@ async function apiCall(endpoint, options = {}) {
                 : response.status >= 500 ? 'SERVER_ERROR'
                   : 'HTTP_ERROR',
           detail: rawDetail,
+          payload: data,
         });
       }
 
@@ -202,17 +217,50 @@ async function apiCall(endpoint, options = {}) {
     apiCall('/demo/farms');
 
   // ── IoT & Hardware Integration ──────────────────────────────────────────────
-  export const getDeviceStatus = (deviceId) =>
-    apiCall(`/devices/${encodeURIComponent(deviceId)}`);
+  const deviceHeaders = token => ({ 'X-Device-Token': token });
+  const fieldHeaders = token => token ? { 'X-Field-Token': token } : {};
 
-  export const getLatestTelemetry = (deviceId) =>
-    apiCall(`/telemetry/${encodeURIComponent(deviceId)}/latest`);
+  export const getDeviceStatus = (deviceId, token) =>
+    apiCall(`/devices/${encodeURIComponent(deviceId)}`, { headers: deviceHeaders(token) });
 
-  export const getTelemetryHistory = (deviceId, page = 1, pageSize = 20) =>
-    apiCall(`/telemetry/${encodeURIComponent(deviceId)}/history?page=${page}&page_size=${pageSize}`);
+  export const getLatestTelemetry = (deviceId, token) =>
+    apiCall(`/telemetry/${encodeURIComponent(deviceId)}/latest`, { headers: deviceHeaders(token) });
 
-  export const registerDevice = (data) =>
-    apiCall('/devices/register', { method: 'POST', body: JSON.stringify(data) });
+  export const getTelemetryHistory = (deviceId, page, pageSize, token) =>
+    apiCall(`/telemetry/${encodeURIComponent(deviceId)}/history?page=${page}&page_size=${pageSize}`, { headers: deviceHeaders(token) });
+
+  export const registerDevice = (data, fieldToken) =>
+    apiCall('/devices/register', { method: 'POST', body: JSON.stringify(data), headers: fieldHeaders(fieldToken) });
+
+  export async function streamTelemetry(deviceId, token, signal, receive) {
+    const response = await fetch(`${BASE_URL}/telemetry/${encodeURIComponent(deviceId)}/stream`, {
+      headers: { ...deviceHeaders(token), Accept: 'text/event-stream' },
+      signal,
+    });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) {
+      throw new ApiError('Telemetry stream unavailable', { status: response.status });
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (!signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '');
+        const events = buffer.split('\n\n');
+        buffer = events.pop();
+        if (buffer.length > 256000) throw new ApiError('Invalid telemetry event');
+        for (const event of events) {
+          const line = event.split('\n').find(line => line.startsWith('data: '));
+          if (line) receive(JSON.parse(line.slice(6)));
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
 
   export const getFieldsForFarm = (farmId) =>
     apiCall(`/fields/${encodeURIComponent(farmId)}`);
@@ -320,3 +368,53 @@ async function apiCall(endpoint, options = {}) {
 
 
 
+
+export const getVisionModels = () => apiCall('/vision/models');
+
+export async function analyzeLeaf(file, task) {
+  const body = new FormData();
+  body.append('file', file);
+  try {
+    return await apiCall(task === 'crop' ? '/vision/identify' : '/vision/analyze', {
+      method: 'POST', body, timeoutMs: 35000,
+    });
+  } catch (error) {
+    if (error.payload?.status) return error.payload;
+    throw error;
+  }
+}
+
+export const getFieldWorkspace = (fieldId, token) =>
+  apiCall(`/field-workspaces/${encodeURIComponent(fieldId)}`, { headers: fieldHeaders(token) });
+
+export const addFieldEvent = (fieldId, token, event) =>
+  apiCall(`/field-workspaces/${encodeURIComponent(fieldId)}/events`, {
+    method: 'POST', headers: fieldHeaders(token), body: JSON.stringify(event),
+  });
+
+export const getFieldIrrigation = (fieldId, token, inputs) =>
+  apiCall(`/field-workspaces/${encodeURIComponent(fieldId)}/irrigation`, {
+    method: 'POST', headers: fieldHeaders(token), body: JSON.stringify(inputs),
+  });
+
+export function saveCropScan(file, field, requestId) {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('field_id', field.field_id);
+  body.append('request_id', requestId);
+  return apiCall('/vision/scans', {
+    method: 'POST', headers: fieldHeaders(field.field_token), body, timeoutMs: 35000,
+  });
+}
+
+export const getOfflineCropManifest = () => apiCall('/vision/models/crop/offline');
+
+export async function downloadCropModel(checksum) {
+  const response = await fetch(`${BASE_URL}/vision/models/crop/offline/${encodeURIComponent(checksum)}`, {
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/octet-stream')) {
+    throw new ApiError('Crop model download failed', { status: response.status });
+  }
+  return response.arrayBuffer();
+}

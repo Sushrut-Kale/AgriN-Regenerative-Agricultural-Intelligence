@@ -1,0 +1,645 @@
+{
+  "dataset": {
+    "id": "mohanty/PlantVillage",
+    "revision": "9e97599868962bd0079b8db4b7f1efa9185fa1e7",
+    "license": "CC-BY-SA-3.0"
+  },
+  "split_sizes": {
+    "train": 659,
+    "validation": 157,
+    "test": 272
+  },
+  "class_distribution": {
+    "train": {
+      "maize / cercospora leaf spot gray leaf spot": 39,
+      "maize / common rust ": 39,
+      "maize / northern leaf blight": 38,
+      "maize / healthy": 40,
+      "potato / early blight": 36,
+      "potato / late blight": 41,
+      "potato / healthy": 39,
+      "tomato / bacterial spot": 39,
+      "tomato / early blight": 38,
+      "tomato / late blight": 40,
+      "tomato / leaf mold": 38,
+      "tomato / septoria leaf spot": 38,
+      "tomato / spider mites two-spotted spider mite": 37,
+      "tomato / target spot": 38,
+      "tomato / tomato yellow leaf curl virus": 39,
+      "tomato / tomato mosaic virus": 39,
+      "tomato / healthy": 41
+    },
+    "validation": {
+      "maize / cercospora leaf spot gray leaf spot": 9,
+      "maize / common rust ": 9,
+      "maize / northern leaf blight": 10,
+      "maize / healthy": 8,
+      "potato / early blight": 12,
+      "potato / late blight": 7,
+      "potato / healthy": 9,
+      "tomato / bacterial spot": 9,
+      "tomato / early blight": 10,
+      "tomato / late blight": 8,
+      "tomato / leaf mold": 10,
+      "tomato / septoria leaf spot": 10,
+      "tomato / spider mites two-spotted spider mite": 11,
+      "tomato / target spot": 10,
+      "tomato / tomato yellow leaf curl virus": 9,
+      "tomato / tomato mosaic virus": 9,
+      "tomato / healthy": 7
+    },
+    "test": {
+      "maize / cercospora leaf spot gray leaf spot": 16,
+      "maize / common rust ": 16,
+      "maize / northern leaf blight": 16,
+      "maize / healthy": 16,
+      "potato / early blight": 16,
+      "potato / late blight": 16,
+      "potato / healthy": 16,
+      "tomato / bacterial spot": 16,
+      "tomato / early blight": 16,
+      "tomato / late blight": 16,
+      "tomato / leaf mold": 16,
+      "tomato / septoria leaf spot": 16,
+      "tomato / spider mites two-spotted spider mite": 16,
+      "tomato / target spot": 16,
+      "tomato / tomato yellow leaf curl virus": 16,
+      "tomato / tomato mosaic virus": 16,
+      "tomato / healthy": 16
+    }
+  },
+  "removed_or_group_excluded": {},
+  "plantvillage_official_test": {
+    "samples": 272,
+    "accuracy": 0.8566176470588235,
+    "top_3_accuracy": 0.966911792755127,
+    "expected_calibration_error": 0.0722019708551028,
+    "accepted_fraction": 0.716911792755127,
+    "accepted_accuracy": 0.964102566242218,
+    "classification": {
+      "tomato / bacterial spot": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 16.0
+      },
+      "maize / cercospora leaf spot gray leaf spot": {
+        "precision": 0.8125,
+        "recall": 0.8125,
+        "f1-score": 0.8125,
+        "support": 16.0
+      },
+      "maize / common rust ": {
+        "precision": 0.8888888888888888,
+        "recall": 1.0,
+        "f1-score": 0.9411764705882353,
+        "support": 16.0
+      },
+      "potato / early blight": {
+        "precision": 0.8888888888888888,
+        "recall": 1.0,
+        "f1-score": 0.9411764705882353,
+        "support": 16.0
+      },
+      "tomato / early blight": {
+        "precision": 0.7692307692307693,
+        "recall": 0.625,
+        "f1-score": 0.6896551724137931,
+        "support": 16.0
+      },
+      "maize / healthy": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 16.0
+      },
+      "potato / healthy": {
+        "precision": 0.9411764705882353,
+        "recall": 1.0,
+        "f1-score": 0.9696969696969697,
+        "support": 16.0
+      },
+      "tomato / healthy": {
+        "precision": 0.9285714285714286,
+        "recall": 0.8125,
+        "f1-score": 0.8666666666666667,
+        "support": 16.0
+      },
+      "potato / late blight": {
+        "precision": 0.8235294117647058,
+        "recall": 0.875,
+        "f1-score": 0.8484848484848485,
+        "support": 16.0
+      },
+      "tomato / late blight": {
+        "precision": 0.9333333333333333,
+        "recall": 0.875,
+        "f1-score": 0.9032258064516129,
+        "support": 16.0
+      },
+      "tomato / leaf mold": {
+        "precision": 0.8666666666666667,
+        "recall": 0.8125,
+        "f1-score": 0.8387096774193549,
+        "support": 16.0
+      },
+      "maize / northern leaf blight": {
+        "precision": 0.7857142857142857,
+        "recall": 0.6875,
+        "f1-score": 0.7333333333333333,
+        "support": 16.0
+      },
+      "tomato / septoria leaf spot": {
+        "precision": 0.9166666666666666,
+        "recall": 0.6875,
+        "f1-score": 0.7857142857142857,
+        "support": 16.0
+      },
+      "tomato / spider mites two-spotted spider mite": {
+        "precision": 0.65,
+        "recall": 0.8125,
+        "f1-score": 0.7222222222222222,
+        "support": 16.0
+      },
+      "tomato / target spot": {
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1-score": 0.75,
+        "support": 16.0
+      },
+      "tomato / tomato mosaic virus": {
+        "precision": 0.7619047619047619,
+        "recall": 1.0,
+        "f1-score": 0.8648648648648649,
+        "support": 16.0
+      },
+      "tomato / tomato yellow leaf curl virus": {
+        "precision": 0.9285714285714286,
+        "recall": 0.8125,
+        "f1-score": 0.8666666666666667,
+        "support": 16.0
+      },
+      "accuracy": 0.8566176470588235,
+      "macro avg": {
+        "precision": 0.86150841181118,
+        "recall": 0.8566176470588235,
+        "f1-score": 0.8549466738300642,
+        "support": 272.0
+      },
+      "weighted avg": {
+        "precision": 0.86150841181118,
+        "recall": 0.8566176470588235,
+        "f1-score": 0.8549466738300642,
+        "support": 272.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        13,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        10,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        13,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        14,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        14,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        13,
+        0,
+        0,
+        0,
+        1,
+        2,
+        0
+      ],
+      [
+        0,
+        3,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        11,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        11,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        13,
+        1,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        12,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        13
+      ]
+    ]
+  },
+  "cpu_median_model_runtime_ms": 5.5275624999922,
+  "artifact_bytes": 16107295,
+  "external_field_evaluation": {
+    "dataset": "geraldmc/plantdoc-full",
+    "revision": "bd2f049c3900606ab5713ac08cc750d52a503eb9",
+    "split": "test",
+    "exclusions": {},
+    "samples": 101,
+    "accuracy_before_rejection": 0.2376237623762376,
+    "accepted_samples": 35,
+    "accepted_accuracy": 0.34285714285714286,
+    "classification": {
+      "maize / cercospora leaf spot gray leaf spot": {
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1-score": 0.5,
+        "support": 4.0
+      },
+      "maize / common rust ": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "maize / northern leaf blight": {
+        "precision": 0.8,
+        "recall": 0.6666666666666666,
+        "f1-score": 0.7272727272727273,
+        "support": 12.0
+      },
+      "potato / early blight": {
+        "precision": 0.25,
+        "recall": 0.25,
+        "f1-score": 0.25,
+        "support": 8.0
+      },
+      "potato / healthy": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "potato / late blight": {
+        "precision": 0.2222222222222222,
+        "recall": 0.25,
+        "f1-score": 0.23529411764705882,
+        "support": 8.0
+      },
+      "tomato / bacterial spot": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 9.0
+      },
+      "tomato / early blight": {
+        "precision": 0.2,
+        "recall": 0.3333333333333333,
+        "f1-score": 0.25,
+        "support": 9.0
+      },
+      "tomato / healthy": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 8.0
+      },
+      "tomato / late blight": {
+        "precision": 0.12903225806451613,
+        "recall": 0.4,
+        "f1-score": 0.1951219512195122,
+        "support": 10.0
+      },
+      "tomato / leaf mold": {
+        "precision": 0.25,
+        "recall": 0.16666666666666666,
+        "f1-score": 0.2,
+        "support": 6.0
+      },
+      "tomato / septoria leaf spot": {
+        "precision": 0.5,
+        "recall": 0.18181818181818182,
+        "f1-score": 0.26666666666666666,
+        "support": 11.0
+      },
+      "tomato / target spot": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "tomato / tomato mosaic virus": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 10.0
+      },
+      "tomato / tomato yellow leaf curl virus": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 6.0
+      },
+      "accuracy": 0.2376237623762376,
+      "macro avg": {
+        "precision": 0.19008363201911588,
+        "recall": 0.18323232323232322,
+        "f1-score": 0.17495703085373102,
+        "support": 101.0
+      },
+      "weighted avg": {
+        "precision": 0.252159409489336,
+        "recall": 0.2376237623762376,
+        "f1-score": 0.22717008429680846,
+        "support": 101.0
+      }
+    }
+  },
+  "unknown_image_evaluation": {
+    "scope": "PlantDoc test images with crops or crop-condition pairs outside the pilot coverage",
+    "samples": 135,
+    "rejected_fraction": 0.7333333333333333
+  },
+  "mobile_latency_ms": null
+}

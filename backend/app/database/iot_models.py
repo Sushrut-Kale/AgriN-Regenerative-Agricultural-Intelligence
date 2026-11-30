@@ -98,6 +98,11 @@ class Field(Base):
     irrigation_type = Column(String(100), nullable=True)
     created_at      = Column(DateTime, default=datetime.utcnow)
 
+    access_key_hash = Column(String(64), nullable=True)
+    current_crop = Column(String(100), nullable=True)
+    growth_stage = Column(String(100), nullable=True)
+    boundary_geojson = Column(JSON, nullable=True)
+
     # Relationships
     devices         = relationship("Device", back_populates="field", lazy="select")
     telemetry       = relationship("TelemetryRecord", back_populates="field", lazy="select")

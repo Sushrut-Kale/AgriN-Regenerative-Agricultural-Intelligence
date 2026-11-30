@@ -297,6 +297,12 @@ def build_analysis_request_from_telemetry(
             field_id=field_id,
         )
 
+    # Simulation packets cannot contribute to operational soil intelligence.
+    measurements = {
+        key: measurement for key, measurement in measurements.items()
+        if measurement.get("data_source") not in {"SYNTHETIC", "UNAVAILABLE"}
+    }
+
     has_any_soil = any(
         measurements.get(st, {}).get("is_valid") is True
         for st in ["SOIL_MOISTURE", "SOIL_PH", "SOIL_EC", "SOIL_TEMP",

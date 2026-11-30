@@ -1,0 +1,117 @@
+{
+  "task": "disease",
+  "version": "plantvillage-pilot-v1-disease",
+  "input_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "labels": [
+    {
+      "condition": "bacterial spot",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "cercospora leaf spot gray leaf spot",
+      "crop": "maize",
+      "scientific_name": "Zea mays"
+    },
+    {
+      "condition": "common rust ",
+      "crop": "maize",
+      "scientific_name": "Zea mays"
+    },
+    {
+      "condition": "early blight",
+      "crop": "potato",
+      "scientific_name": "Solanum tuberosum"
+    },
+    {
+      "condition": "early blight",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "healthy",
+      "crop": "maize",
+      "scientific_name": "Zea mays"
+    },
+    {
+      "condition": "healthy",
+      "crop": "potato",
+      "scientific_name": "Solanum tuberosum"
+    },
+    {
+      "condition": "healthy",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "late blight",
+      "crop": "potato",
+      "scientific_name": "Solanum tuberosum"
+    },
+    {
+      "condition": "late blight",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "leaf mold",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "northern leaf blight",
+      "crop": "maize",
+      "scientific_name": "Zea mays"
+    },
+    {
+      "condition": "septoria leaf spot",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "spider mites two-spotted spider mite",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "target spot",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "tomato mosaic virus",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    },
+    {
+      "condition": "tomato yellow leaf curl virus",
+      "crop": "tomato",
+      "scientific_name": "Solanum lycopersicum"
+    }
+  ],
+  "temperature": 0.3578963279724121,
+  "threshold": 0.7,
+  "sha256": "2bffe54db72e0e6035a669800b0fdfa452b6fc750f22ff23cbb5b28eda7bcfed",
+  "dataset": {
+    "id": "mohanty/PlantVillage",
+    "revision": "9e97599868962bd0079b8db4b7f1efa9185fa1e7",
+    "license": "CC-BY-SA-3.0"
+  },
+  "training": {
+    "epochs": 6,
+    "seed": 42,
+    "device": "mps",
+    "max_per_condition": 48,
+    "frozen_backbone": true
+  }
+}

@@ -9,11 +9,13 @@ all persistence is committed here.
 """
 
 import hmac
+from hashlib import sha256
 import logging
 import secrets
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
@@ -27,9 +29,9 @@ from backend.app.models.iot_schemas import (
     TelemetryIngestRequest, TelemetryIngestResponse,
     DeviceHeartbeatRequest, DeviceHeartbeatResponse,
     DeviceStatusResponse, DeviceStatusUpdateRequest,
-    FieldCreateRequest, FieldResponse,
+    FieldCreateRequest, FieldResponse, FieldRegistrationResponse,
     TelemetryHistoryResponse, TelemetryRecordSchema,
-    LatestTelemetryResponse, ProcessingStatus,
+    LatestTelemetryResponse, ProcessingStatus, DataSource,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,8 +39,9 @@ logger = logging.getLogger(__name__)
 
 # ── Field ──────────────────────────────────────────────────────────────────────
 
-def create_field(db: Session, request: FieldCreateRequest) -> FieldResponse:
+def create_field(db: Session, request: FieldCreateRequest) -> FieldRegistrationResponse:
     """Create a new agricultural field."""
+    token = secrets.token_urlsafe(32)
     field = Field(
         farm_id         = request.farm_id,
         name            = request.name,
@@ -47,23 +50,33 @@ def create_field(db: Session, request: FieldCreateRequest) -> FieldResponse:
         location_lon    = request.location_lon,
         soil_type       = request.soil_type,
         irrigation_type = request.irrigation_type,
+        current_crop = request.current_crop,
+        growth_stage = request.growth_stage,
+        boundary_geojson = request.boundary_geojson,
+        access_key_hash = sha256(token.encode()).hexdigest(),
     )
     db.add(field)
     db.commit()
     db.refresh(field)
     logger.info("Created field %s for farm %s", field.field_id, field.farm_id)
-    return FieldResponse.model_validate(field)
+    return FieldRegistrationResponse(**FieldResponse.model_validate(field).model_dump(), field_token=token)
 
 
-def list_fields(db: Session, farm_id: str) -> List[FieldResponse]:
+def list_fields(db: Session, farm_id: str, token: str | None = None) -> List[FieldResponse]:
     """Return all fields for a given farm."""
-    fields = db.query(Field).filter(Field.farm_id == farm_id).all()
+    digest = sha256(token.encode()).hexdigest() if token else None
+    fields = db.query(Field).filter(
+        Field.farm_id == farm_id,
+        Field.access_key_hash.is_(None) if digest is None else (
+            Field.access_key_hash.is_(None) | (Field.access_key_hash == digest)
+        ),
+    ).all()
     return [FieldResponse.model_validate(f) for f in fields]
 
 
 # ── Device Registration ────────────────────────────────────────────────────────
 
-def register_device(db: Session, request: DeviceRegistrationRequest) -> DeviceRegistrationResponse:
+def register_device(db: Session, request: DeviceRegistrationRequest, field_token: str | None = None) -> DeviceRegistrationResponse:
     """
     Register a new IoT device.
     If a device with the same farm_id + name already exists and is inactive,
@@ -75,6 +88,11 @@ def register_device(db: Session, request: DeviceRegistrationRequest) -> DeviceRe
         if not field:
             raise HTTPException(status_code=404, detail=f"Field {request.field_id} not found")
 
+        if field.farm_id != request.farm_id:
+            raise HTTPException(status_code=403, detail="Field does not belong to the device farm")
+        if field.access_key_hash:
+            verify_field_access(field, field_token)
+
     api_key_gen = f"agrin_dev_{secrets.token_hex(20)}"
     device = Device(
         farm_id          = request.farm_id,
@@ -83,7 +101,7 @@ def register_device(db: Session, request: DeviceRegistrationRequest) -> DeviceRe
         description      = request.description,
         firmware_version = request.firmware_version,
         hardware_profile = request.hardware_profile,
-        api_key          = api_key_gen,
+        api_key          = sha256(api_key_gen.encode()).hexdigest(),
         wifi_ssid        = request.wifi_ssid,
         ip_address       = request.ip_address,
         is_active        = True,
@@ -100,7 +118,7 @@ def register_device(db: Session, request: DeviceRegistrationRequest) -> DeviceRe
         field_id   = device.field_id,
         name       = device.name,
         status     = device.status,
-        api_key    = device.api_key,
+        api_key    = api_key_gen,
         created_at = device.created_at,
     )
 
@@ -112,6 +130,15 @@ def get_device_status(db: Session, device_id: str) -> DeviceStatusResponse:
         SensorConfig.device_id == device_id,
         SensorConfig.is_active == True
     ).count()
+
+    heartbeat = db.query(DeviceHeartbeat.timestamp).filter_by(device_id=device_id).order_by(
+        DeviceHeartbeat.timestamp.desc()
+    ).first()
+    status = device.status
+    if device.is_active and device.last_seen_at:
+        age = (datetime.now(timezone.utc) - _as_utc(device.last_seen_at)).total_seconds()
+        if status in (DeviceStatusEnum.ONLINE, DeviceStatusEnum.OFFLINE):
+            status = DeviceStatusEnum.OFFLINE if age > 90 else DeviceStatusEnum.ONLINE
 
     return DeviceStatusResponse(
         device_id        = device.device_id,
@@ -176,7 +203,10 @@ def process_heartbeat(
     device = _get_device_or_404(db, device_id)
     _verify_device_token(device, device_token)
 
-    ts = request.timestamp or datetime.utcnow()
+    if not device.is_active:
+        raise HTTPException(status_code=403, detail="Device is deactivated")
+    ts = _validate_timestamp(request.timestamp) if request.timestamp else datetime.now(timezone.utc)
+    ts = ts.replace(tzinfo=None)
 
     hb = DeviceHeartbeat(
         device_id         = device_id,
@@ -191,7 +221,7 @@ def process_heartbeat(
     db.add(hb)
 
     # Update device diagnostics
-    device.last_seen_at    = ts
+    device.last_seen_at    = max(ts, device.last_seen_at or ts)
     device.battery_voltage = request.battery_voltage or device.battery_voltage
     if request.battery_percent is not None:
         device.battery_percent = request.battery_percent
@@ -246,55 +276,36 @@ def ingest_telemetry(
             detail=f"Security violation: Payload farm_id '{payload.farm_id}' does not match registered device farm_id."
         )
 
-    # Security: Verify field association belongs to the same farm_id when supplied
-    if payload.field_id:
-        field = db.query(Field).filter(Field.field_id == payload.field_id).first()
-        if field and field.farm_id != device.farm_id:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Security violation: Field '{payload.field_id}' does not belong to device farm '{device.farm_id}'."
-            )
-        if device.field_id and payload.field_id != device.field_id:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Security violation: Device '{payload.device_id}' is bound to field '{device.field_id}', not '{payload.field_id}'."
-            )
+    if payload.field_id and payload.field_id != device.field_id:
+        field = db.get(Field, payload.field_id)
+        if not field or field.access_key_hash or field.farm_id != device.farm_id or device.field_id:
+            raise HTTPException(status_code=403, detail="Field does not match the registered device farm or field")
 
-    # Security: Validate temporal bounds (protect against replay / extreme clock drift)
-    if payload.timestamp:
-        now_ts = datetime.now(timezone.utc) if payload.timestamp.tzinfo else datetime.utcnow()
-        diff_sec = (payload.timestamp - now_ts).total_seconds()
-        if diff_sec > 900:  # > 15 minutes in future
-            raise HTTPException(
-                status_code=422,
-                detail=f"Telemetry rejected: timestamp is {int(diff_sec)} seconds in the future (temporal replay violation)."
-            )
+    timestamp = _validate_timestamp(payload.timestamp)
+    for measurement in payload.measurements:
+        if measurement.timestamp:
+            _validate_timestamp(measurement.timestamp)
+
+    simulation = "wokwi" in (device.hardware_profile or "").casefold()
+    sources = {measurement.data_source for measurement in payload.measurements}
+    if simulation and sources - {DataSource.SYNTHETIC, DataSource.UNAVAILABLE}:
+        raise HTTPException(status_code=422, detail="Wokwi devices can only submit simulated or unavailable readings")
+    if not simulation and DataSource.SYNTHETIC in sources:
+        raise HTTPException(status_code=422, detail="Register a WOKWI_SIMULATION device for synthetic readings")
 
     payload_hash = payload.compute_hash()
-
-    # Deduplication check
-    existing = db.query(TelemetryRecord).filter(
-        TelemetryRecord.payload_hash == payload_hash
-    ).first()
+    existing = db.query(TelemetryRecord).filter_by(payload_hash=payload_hash).first()
     if existing:
-        logger.warning("Duplicate telemetry from device %s (hash %s)", payload.device_id, payload_hash)
-        return TelemetryIngestResponse(
-            telemetry_id       = existing.telemetry_id,
-            device_id          = payload.device_id,
-            status             = ProcessingStatus.DUPLICATE,
-            measurements_saved = 0,
-            duplicate          = True,
-            message            = "Duplicate payload — already ingested",
-        )
+        return _duplicate_response(existing)
 
     diag_dict = payload.device_diagnostics.model_dump() if payload.device_diagnostics else None
-    meas_list = [m.model_dump() for m in payload.measurements]
+    meas_list = [m.model_dump(mode="json") for m in payload.measurements]
 
     record = TelemetryRecord(
         device_id          = payload.device_id,
         farm_id            = payload.farm_id,
-        field_id           = payload.field_id,
-        timestamp          = payload.timestamp,
+        field_id           = payload.field_id or device.field_id,
+        timestamp          = timestamp.replace(tzinfo=None),
         payload_hash       = payload_hash,
         firmware_version   = payload.firmware_version,
         sequence_number    = payload.sequence_number,
@@ -303,12 +314,19 @@ def ingest_telemetry(
         processing_status  = ProcessingStatusEnum.PENDING,
     )
     db.add(record)
-    db.flush()   # get telemetry_id before adding children
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.query(TelemetryRecord).filter_by(payload_hash=payload_hash).first()
+        if existing:
+            return _duplicate_response(existing)
+        raise
 
     # Persist normalised SensorMeasurement rows
     saved = 0
     for m in payload.measurements:
-        ts = m.timestamp or payload.timestamp
+        ts = _as_utc(m.timestamp or timestamp).replace(tzinfo=None)
         sm = SensorMeasurement(
             telemetry_id        = record.telemetry_id,
             device_id           = payload.device_id,
@@ -328,14 +346,14 @@ def ingest_telemetry(
         saved += 1
 
     # Update device last_seen + diagnostics
-    device.last_seen_at    = payload.timestamp
+    device.last_seen_at    = max(record.timestamp, device.last_seen_at or record.timestamp)
     device.firmware_version = payload.firmware_version or device.firmware_version
     if diag_dict:
         device.battery_voltage = diag_dict.get("battery_voltage", device.battery_voltage)
         device.battery_percent = diag_dict.get("battery_percent", device.battery_percent)
         device.signal_rssi     = diag_dict.get("signal_rssi", device.signal_rssi)
         device.signal_quality  = diag_dict.get("signal_quality", device.signal_quality)
-    if device.status == DeviceStatusEnum.OFFLINE:
+    if device.status in (DeviceStatusEnum.OFFLINE, DeviceStatusEnum.UNREGISTERED):
         device.status = DeviceStatusEnum.ONLINE
 
     record.processing_status = ProcessingStatusEnum.PROCESSED
@@ -406,13 +424,48 @@ def get_latest_telemetry(db: Session, device_id: str) -> LatestTelemetryResponse
     return LatestTelemetryResponse(
         device_id          = device_id,
         telemetry_id       = record.telemetry_id,
-        timestamp          = record.timestamp,
+        timestamp          = _as_utc(record.timestamp),
         measurements       = record.measurements,
         device_diagnostics = record.device_diagnostics,
     )
 
 
 # ── Internal helpers ───────────────────────────────────────────────────────────
+
+def _as_utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _validate_timestamp(value: datetime) -> datetime:
+    timestamp = _as_utc(value)
+    age = (datetime.now(timezone.utc) - timestamp).total_seconds()
+    if age < -900 or age > 86400:
+        raise HTTPException(status_code=422, detail="Device timestamp is outside the accepted UTC window")
+    return timestamp
+
+
+def _duplicate_response(record: TelemetryRecord) -> TelemetryIngestResponse:
+    return TelemetryIngestResponse(
+        telemetry_id=record.telemetry_id,
+        device_id=record.device_id,
+        status=ProcessingStatus.DUPLICATE,
+        measurements_saved=0,
+        duplicate=True,
+        message="Duplicate payload already ingested",
+    )
+
+
+def verify_field_access(field: Field | None, token: str | None) -> Field:
+    if not field or not field.access_key_hash or not token or not hmac.compare_digest(
+        field.access_key_hash, sha256(token.encode()).hexdigest()
+    ):
+        raise HTTPException(status_code=401, detail="A valid field access key is required")
+    return field
+
+
+def authorize_device_read(db: Session, device_id: str, token: str | None) -> None:
+    _verify_device_token(_get_device_or_404(db, device_id), token)
+
 
 def _get_device_or_404(db: Session, device_id: str) -> Device:
     device = db.query(Device).filter(Device.device_id == device_id).first()
@@ -429,9 +482,18 @@ def _verify_device_token(device: Device, supplied_token: Optional[str]) -> None:
             status_code=401,
             detail="Device credentials not provisioned. Re-register device to obtain X-Device-Token."
         )
-    if not supplied_token or not hmac.compare_digest(supplied_token.strip(), device.api_key):
+    token_bytes = supplied_token.strip().encode() if supplied_token else b""
+    stored_key = device.api_key
+    hashed = len(stored_key) == 64 and all(character in "0123456789abcdef" for character in stored_key)
+    candidate = sha256(token_bytes).hexdigest().encode() if hashed else token_bytes
+    if not token_bytes or not hmac.compare_digest(candidate, stored_key.encode()):
         logger.warning("Unauthorized IoT request for device %s (missing or invalid X-Device-Token).", device.device_id)
         raise HTTPException(
             status_code=401,
             detail="Unauthorized: Missing or invalid X-Device-Token header."
         )
+
+    if "wokwi" in (device.hardware_profile or "").casefold():
+        age = datetime.now(timezone.utc) - _as_utc(device.created_at)
+        if age.total_seconds() > 86400:
+            raise HTTPException(status_code=401, detail="Simulation token expired. Register a new Wokwi device.")

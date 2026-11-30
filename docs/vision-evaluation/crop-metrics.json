@@ -1,0 +1,139 @@
+{
+  "dataset": {
+    "id": "mohanty/PlantVillage",
+    "revision": "9e97599868962bd0079b8db4b7f1efa9185fa1e7",
+    "license": "CC-BY-SA-3.0"
+  },
+  "split_sizes": {
+    "train": 659,
+    "validation": 157,
+    "test": 272
+  },
+  "class_distribution": {
+    "train": {
+      "maize": 156,
+      "potato": 116,
+      "tomato": 387
+    },
+    "validation": {
+      "maize": 36,
+      "potato": 28,
+      "tomato": 93
+    },
+    "test": {
+      "maize": 64,
+      "potato": 48,
+      "tomato": 160
+    }
+  },
+  "removed_or_group_excluded": {},
+  "plantvillage_official_test": {
+    "samples": 272,
+    "accuracy": 0.9779411764705882,
+    "top_3_accuracy": 1.0,
+    "expected_calibration_error": 0.0073998200104517095,
+    "accepted_fraction": 0.9779411554336548,
+    "accepted_accuracy": 0.9924812316894531,
+    "classification": {
+      "maize": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 64.0
+      },
+      "potato": {
+        "precision": 0.9038461538461539,
+        "recall": 0.9791666666666666,
+        "f1-score": 0.94,
+        "support": 48.0
+      },
+      "tomato": {
+        "precision": 0.9935897435897436,
+        "recall": 0.96875,
+        "f1-score": 0.9810126582278481,
+        "support": 160.0
+      },
+      "accuracy": 0.9779411764705882,
+      "macro avg": {
+        "precision": 0.9658119658119658,
+        "recall": 0.9826388888888888,
+        "f1-score": 0.9736708860759493,
+        "support": 272.0
+      },
+      "weighted avg": {
+        "precision": 0.9792609351432882,
+        "recall": 0.9779411764705882,
+        "f1-score": 0.9782427401340283,
+        "support": 272.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        64,
+        0,
+        0
+      ],
+      [
+        0,
+        47,
+        1
+      ],
+      [
+        0,
+        5,
+        155
+      ]
+    ]
+  },
+  "cpu_median_model_runtime_ms": 3.056750500036287,
+  "artifact_bytes": 16813498,
+  "external_field_evaluation": {
+    "dataset": "geraldmc/plantdoc-full",
+    "revision": "bd2f049c3900606ab5713ac08cc750d52a503eb9",
+    "split": "test",
+    "exclusions": {},
+    "samples": 111,
+    "accuracy_before_rejection": 0.8378378378378378,
+    "accepted_samples": 95,
+    "accepted_accuracy": 0.8736842105263158,
+    "classification": {
+      "maize": {
+        "precision": 0.9629629629629629,
+        "recall": 1.0,
+        "f1-score": 0.9811320754716981,
+        "support": 26.0
+      },
+      "potato": {
+        "precision": 0.4827586206896552,
+        "recall": 0.875,
+        "f1-score": 0.6222222222222222,
+        "support": 16.0
+      },
+      "tomato": {
+        "precision": 0.9636363636363636,
+        "recall": 0.7681159420289855,
+        "f1-score": 0.8548387096774194,
+        "support": 69.0
+      },
+      "accuracy": 0.8378378378378378,
+      "macro avg": {
+        "precision": 0.8031193157629938,
+        "recall": 0.8810386473429951,
+        "f1-score": 0.8193976691237799,
+        "support": 111.0
+      },
+      "weighted avg": {
+        "precision": 0.8941629194502757,
+        "recall": 0.8378378378378378,
+        "f1-score": 0.8508906350050598,
+        "support": 111.0
+      }
+    }
+  },
+  "unknown_image_evaluation": {
+    "scope": "PlantDoc test images with crops or crop-condition pairs outside the pilot coverage",
+    "samples": 125,
+    "rejected_fraction": 0.184
+  },
+  "mobile_latency_ms": null
+}

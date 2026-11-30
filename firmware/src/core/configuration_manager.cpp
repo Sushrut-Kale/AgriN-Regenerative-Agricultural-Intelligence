@@ -12,7 +12,7 @@ ConfigurationManager::ConfigurationManager()
 bool ConfigurationManager::load(DeviceConfig& out_config) {
     // 1. Establish hardcoded default safe baseline
     out_config.device_id = "agrisense-dev-001";
-    out_config.api_key = "agrisense_sec_default";
+    out_config.api_key = "";
     out_config.farm_id = "farm-parbhani-01";
     out_config.field_id = "field-cotton-north";
     out_config.device_name = "AgriSense-Field-Probe";
