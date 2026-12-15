@@ -1,140 +1,92 @@
-# 📊 AgriN — Formal Data Confidence & Provenance Framework
+# 📊 AgriN — Formal Data Confidence, Quality & Provenance Framework
 
-> **Document Version:** 1.0.0 (Phase 2.5)  
-> **Status:** Active Standard  
-> **Applicability:** All AgriN services, ML models, external data ingestion, and advisory generation
-
----
-
-## 1. Motivation & Core Problem
-
-In agricultural AI, outputs presented without confidence or provenance are dangerous. A machine learning model predicting a 92% statistical probability of sugarcane suitability based on a missing pH input is **not** high confidence; it is high uncertainty masked by model overconfidence.
-
-Similarly, treating coarse district climatology benchmarks as if they were live on-farm sensor readings deceives farmers and downstream decision-makers.
-
-Phase 2.5 introduces a **Formal Data Confidence & Provenance System** governed by one core rule:
-> **Never invent numerical confidence. Where numerical confidence cannot be mathematically or empirically proven, use categorical confidence and report missing data transparently.**
+> **Module:** `backend/app/services/confidence_engine.py` (`compute_confidence`, `assess_data_quality`)  
+> **Document Version:** 2.0.0  
+> **Status:** Active Standard across all AgriN Intelligence, IoT & Vision endpoints  
+> **See Also:** [Complete Technical & Scientific Reference](COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md#47-data-confidence--data-quality-confidence_enginepy)
 
 ---
 
-## 2. Core Concepts & Taxonomy
+## 1. Motivation & Non-Fabrication Principle
 
-```text
-┌────────────────────────────────────────────────────────┐
-│                   Data Confidence                      │
-├────────────────────┬───────────────────────────────────┤
-│ DataCoverage       │ FULL | PARTIAL | BASIC |          │
-│                    │ UNAVAILABLE                       │
-├────────────────────┼───────────────────────────────────┤
-│ DataConfidence     │ HIGH | MEDIUM | LOW | UNKNOWN     │
-├────────────────────┼───────────────────────────────────┤
-│ DataResolution     │ POINT | PARCEL | VILLAGE |        │
-│                    │ SUB_DISTRICT | DISTRICT | STATE | │
-│                    │ NATIONAL                          │
-├────────────────────┼───────────────────────────────────┤
-│ DataSource         │ GOVERNMENT | SATELLITE | WEATHER  │
-│                    │ | SOIL | ML_MODEL |               │
-│                    │ AGRONOMIC_RULE | FARMER_INPUT |   │
-│                    │ FIELD_OBSERVATION                 │
-└────────────────────┴───────────────────────────────────┘
-```
+In agricultural AI, presenting statistical probabilities without input uncertainty is unsafe: a crop probability derived when pH, organic carbon, and rainfall are missing represents high epistemic uncertainty, not high agronomic certainty.
 
-### 2.1 DataCoverage Levels
-
-| Level | Definition | Example in AgriN |
-| :--- | :--- | :--- |
-| `FULL` | All required primary parameters are measured and directly available at target resolution. | A complete 12-parameter Soil Health Card lab test for the farmer's parcel. |
-| `PARTIAL` | Primary parameters are present, but secondary or micronutrients are estimated or absent. | Soil test has N-P-K and pH, but lacks Zinc, Boron, and Electrical Conductivity. |
-| `BASIC` | Only proxy, regional, or historical baseline values are available. | Using district-level 30-year average rainfall instead of on-farm or live station data. |
-| `UNAVAILABLE` | No data exists. The parameter must be represented as `null` or explicitly tagged as missing. | Satellite vegetation indices (NDVI) before satellite API ingestion is integrated. |
-
-### 2.2 DataConfidence Levels
-
-Confidence in AgriN is evaluated through a multi-factor matrix:
-
-$$\text{Confidence} = f(\text{Source Reliability}, \text{Spatial Resolution}, \text{Temporal Recency}, \text{Input Completeness})$$
-
-| Level | Numerical Range (When Justified) | Decision Criterion |
-| :--- | :--- | :--- |
-| `HIGH` | $0.80 - 1.00$ | Verified field input + live localized weather + verified agronomic bounds. Zero critical gates violated. |
-| `MEDIUM` | $0.50 - 0.79$ | Partial soil test or regional weather proxy. No severe agronomic violation, but parameters missing. |
-| `LOW` | $0.20 - 0.49$ | Heavy reliance on national defaults or multiple missing key variables ($N, P, K, \text{pH}$). |
-| `UNKNOWN` | `null` | Untested crop variety, uncalibrated sensor, or simulated prediction outside validation domain. |
-
-### 2.3 Spatial Resolution Hierarchy
-
-Advisories explicitly state their spatial resolution so farmers know the geographic granularity of the underlying data:
-
-1. **`POINT`**: Farm GPS coordinates (in-situ soil core, farmer handheld device).
-2. **`PARCEL`**: Field boundary polygon (cadastral boundary, 10m Sentinel-2 pixel).
-3. **`VILLAGE`**: Revenue village (Gram Panchayat station).
-4. **`SUB_DISTRICT`**: Block / Taluka / Tehsil level.
-5. **`DISTRICT`**: District centroid (climatology, district agricultural office).
-6. **`STATE`**: State agricultural university (SAU) recommendation package.
-7. **`NATIONAL`**: ICAR national benchmark.
+AgriN enforces two strict invariants:
+1. **Deterministic Confidence Accounting**: Every confidence score is computed deterministically from input completeness, observation age, spatial resolution, model score, and rule coverage — never randomized or hardcoded.
+2. **Orthogonal Separation**: **Data Confidence** (`confidence_engine.py`) and **Agricultural Resilience** (`farm_resilience.py`) are computed and surfaced independently so missing lab measurements never mimic poor soil fertility.
 
 ---
 
-## 3. Data Provenance & The `DataSource` Entity
+## 2. Mathematical Formulations (`confidence_engine.py`)
 
-Every piece of data used to formulate an advisory carries provenance metadata:
+### 2.1 Five-Dimension Data Confidence Score (`compute_confidence`)
+
+$$\text{Confidence} = \text{clip}\!\Big(0.30\,C_{\text{comp}} + 0.20\,C_{\text{fresh}} + 0.20\,C_{\text{geo}} + 0.15\,C_{\text{model}} + 0.15\,C_{\text{rules}},\ 0.05,\ 0.99\Big)$$
+
+| Dimension | Weight | Exact Scoring Rule in `confidence_engine.py` |
+| :--- | :---: | :--- |
+| **Completeness ($C_{\text{comp}}$)** | `0.30` | Fraction present across 12 core keys: `N`, `P`, `K`, `pH`/`ph`, `EC`/`ec`, `OC`/`organic_carbon`, `temperature`, `humidity`, `rainfall`, `season`, `state`, `district`. |
+| **Freshness ($C_{\text{fresh}}$)** | `0.20` | $\le 1\text{d} \to 1.00$ (`REAL_TIME_TODAY`); $\le 30\text{d} \to 0.90$ (`RECENT_MONTH`); $\le 180\text{d} \to 0.75$ (`CURRENT_SEASON`); $\le 365\text{d} \to 0.60$ (`ANNUAL_PAST`); $>365\text{d} \to 0.40$ (`HISTORICAL_STALE`); omitted timestamp $\to 0.70$ (`SESSION_ASSUMED`). |
+| **Geographic Precision ($C_{\text{geo}}$)** | `0.20` | `PARCEL`/`GPS`: `1.00` · `VILLAGE`: `0.90` · `SUB_DISTRICT`: `0.80` · `DISTRICT`: `0.70` · `STATE`: `0.45` · `NATIONAL`: `0.30` (default fallback: `0.65`). |
+| **Model Confidence ($C_{\text{model}}$)** | `0.15` | Clamped top predicted probability $\text{clip}(p_{\text{ML}}, 0.0, 1.0)$, or `0.50` neutral baseline when ML is not invoked. |
+| **Rule Coverage ($C_{\text{rules}}$)** | `0.15` | $\text{clip}(n_{\text{rules\_evaluated}} / n_{\text{rules\_applicable}}, 0.0, 1.0)$, or `0.50` if $n_{\text{rules\_applicable}} = 0$. |
+
+- **Categorical Confidence Levels:**
+  - `HIGH`: $\ge 0.75$
+  - `MEDIUM`: $0.50 \le \text{score} < 0.75$
+  - `LOW`: $0.30 \le \text{score} < 0.50$
+  - `INSUFFICIENT`: $< 0.30$
+
+---
+
+### 2.2 Independent Data Quality Index (`assess_data_quality`)
+
+Separately evaluates input provenance and completeness without using ML prediction probabilities:
+
+$$Q_{\text{comp}} = 0.50\,\frac{n_{\text{soil}}}{6} + 0.30\,\frac{n_{\text{weather}}}{3} + 0.20\,\frac{n_{\text{farm}}}{5}$$
+$$\text{Data Quality Score} = 0.35\,Q_{\text{comp}} + 0.25\,Q_{\text{fresh}} + 0.20\,Q_{\text{geo}} + 0.20\,Q_{\text{source}}$$
+
+Where:
+- **$Q_{\text{fresh}}$**: `0.90` if live weather API telemetry (`is_live_data=True`), `0.55` if climatological normal fallback.
+- **$Q_{\text{geo}}$**: `PARCEL`: `1.00`, `VILLAGE`: `0.85`, `SUB_DISTRICT`: `0.75`, `DISTRICT`: `0.60`, `STATE`: `0.35`.
+- **$Q_{\text{source}}$**: `0.85` when laboratory/sensor soil readings are supplied, `0.50` when baseline benchmarks are used.
+- **Ratings:** `HIGH` ($\ge 0.70$), `MEDIUM` ($\ge 0.45$), `LOW` ($< 0.45$).
+
+---
+
+## 3. Canonical Data Provenance Tags (`DataSource`)
+
+Used across IoT telemetry (`iot_schemas.py`), intelligence bridge (`telemetry_to_intelligence.py`), and field workspace (`routes_fields_v3.py`):
+
+| Provenance Tag | Meaning & Example |
+| :--- | :--- |
+| **`SENSOR_MEASURED`** | Direct physical hardware sensor observation (e.g., ADS1115 moisture/pH/EC, DS18B20 temperature). |
+| **`EXTERNAL_OBSERVED`** | External NWP or EO provider observation (e.g., Open-Meteo `current` / `daily` precipitation, Sentinel-2 L2A). |
+| **`FARMER_ENTERED`** | Manual laboratory Soil Health Card values, irrigation logs, or field organic carbon events entered by the user. |
+| **`CALCULATED`** | Deterministically derived agronomic output (e.g., FAO-56 `ETc`, net irrigation mm, FRI prototype score). |
+| **`SYNTHETIC`** | Wokwi virtual ESP32 testbench or Faker + ICAR generated stress-test telemetry (never merged with real data). |
+| **`UNAVAILABLE`** | Uninstalled sensor (e.g., absent RS485 NPK probe) or unlinked STAC feed — returned as explicit `null`/`UNAVAILABLE`, never fabricated as `0.0`. |
+
+---
+
+## 4. Standard Confidence & Missing-Data Payload
 
 ```json
 {
-  "source_name": "Open-Meteo Real-Time Weather API",
-  "source_type": "WEATHER",
-  "source_url": "https://open-meteo.com",
-  "retrieved_at": "2026-09-30T10:15:00Z",
-  "coverage": "FULL",
-  "resolution": "DISTRICT",
-  "license": "CC BY 4.0"
-}
-```
-
-### Supported Source Types
-* `GOVERNMENT`: Official national/state repositories (DAC&FW, IMD, ICAR).
-* `SATELLITE`: Multispectral Earth observation constellations (Copernicus Sentinel-2, Landsat-8/9).
-* `WEATHER`: Numerical weather prediction models and live meteorological feeds.
-* `SOIL`: Soil testing laboratories, official Soil Health Card portal.
-* `ML_MODEL`: Validated internal statistical/ML model artifacts (e.g. Random Forest Classifier).
-* `AGRONOMIC_RULE`: Peer-reviewed scientific constraints (ICAR / State Agricultural University package of practices).
-* `FARMER_INPUT`: Self-reported declarations from the farm manager.
-* `FIELD_OBSERVATION`: Ground-truth inspection logged by an agronomist or extension worker.
-
----
-
-## 4. Standard Confidence Payload
-
-Every major intelligence result (Crop Suitability, Soil Health, Regenerative Practices) exposes the standardized confidence payload:
-
-```json
-{
-  "confidence": 0.85,
+  "confidence_score": 0.85,
   "confidence_level": "HIGH",
-  "coverage": "PARTIAL",
-  "data_resolution": "DISTRICT",
-  "data_timestamp": "2026-09-30T10:15:00Z",
-  "sources": [
-    {
-      "source_name": "Farmer Soil Test Card",
-      "source_type": "FARMER_INPUT",
-      "coverage": "PARTIAL",
-      "resolution": "POINT"
-    },
-    {
-      "source_name": "Open-Meteo Real-Time Weather API",
-      "source_type": "WEATHER",
-      "coverage": "FULL",
-      "resolution": "DISTRICT"
-    }
-  ]
+  "factors": {
+    "completeness": 0.92,
+    "freshness": 1.00,
+    "geographic_precision": 0.70,
+    "model_confidence": 0.84,
+    "rule_coverage": 1.00
+  },
+  "metadata": {
+    "resolution": "DISTRICT",
+    "freshness_label": "REAL_TIME_TODAY",
+    "missing_core_fields": ["EC"],
+    "formula": "0.30*Completeness + 0.20*Freshness + 0.20*GeoPrecision + 0.15*ModelConf + 0.15*RuleCoverage"
+  }
 }
 ```
-
----
-
-## 5. Architectural Invariants
-
-1. **No Simulated Confidence:** Confidence numbers must never be randomly generated or hardcoded to look plausible.
-2. **Missing Over Proxy:** When a parameter is missing, mark it `missing` / `uncertain` with reduced confidence, rather than substituting an arbitrary constant without notice.
-3. **Traceability:** Every `AgriculturalAdvisory` object generated by AgriN must embed its supporting `ConfidenceMetadata` and `DataSourceMetadata`.

@@ -1,6 +1,6 @@
 # 📚 AgriN Master Documentation Index
 
-> **Navigation:** [Root README](../README.md) · [System Status](../SYSTEM_STATUS.md) · [Test Results](../TEST_RESULTS.md) · [Implementation Report](../IMPLEMENTATION_REPORT.md) · [Data Dictionary](../DATA_DICTIONARY.md)
+> **Navigation:** [Root README](../README.md) · [**Complete Technical & Scientific Reference**](COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) · [System Status](../SYSTEM_STATUS.md) · [Test Results](../TEST_RESULTS.md) · [Implementation Report](../IMPLEMENTATION_REPORT.md) · [Data Dictionary](../DATA_DICTIONARY.md)
 
 Master catalogue of architecture specs, scientific references, hardware/firmware guides, model cards, audits, and archived phase completion reports for **AgriN — Regenerative Agricultural Intelligence Network (BRICS Track 4)**.
 
@@ -31,6 +31,8 @@ Master catalogue of architecture specs, scientific references, hardware/firmware
 ---
 
 ## 2. System Architecture & Intelligence Design
+- **[COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md](COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md)** — **Master reference**: full glossary of all terms, end-to-end pipeline flow, complete dataset inventory, every mathematical formula with code locations, and full literature bibliography.
+- [AGRIN_V3_ARCHITECTURE.md](AGRIN_V3_ARCHITECTURE.md) & [AGRIN_V3_AUDIT.md](AGRIN_V3_AUDIT.md) — AgriScan vision triage, AgriSense Live, and Field Workspace water balance.
 - [AGRIN_TARGET_ARCHITECTURE.md](AGRIN_TARGET_ARCHITECTURE.md) — Target end-to-end multi-tier system architecture.
 - [AGRIN_INTELLIGENCE_ARCHITECTURE.md](AGRIN_INTELLIGENCE_ARCHITECTURE.md) — Decision support orchestrator, explainability, and multi-crop ranking.
 - [PHASE_2_5_ARCHITECTURE.md](PHASE_2_5_ARCHITECTURE.md) — Hardened Pan-India intelligence pipeline design.
@@ -48,14 +50,16 @@ Master catalogue of architecture specs, scientific references, hardware/firmware
 - [ADVISORY_ENGINE.md](ADVISORY_ENGINE.md) — Prioritized agricultural risk & severity queue rules.
 - [crop_calendar.md](crop_calendar.md) — Kharif / Rabi / Zaid crop calendars across agro-climatic zones.
 - [crop_catalogue.md](crop_catalogue.md) — Structural design for the 65+ scientific crop variety catalogue.
-- [agricultural_knowledge_sources.md](agricultural_knowledge_sources.md) & [agricultural_sources.md](agricultural_sources.md) — ICAR, DES, FAO, and SHC literature attributions.
+- [agricultural_knowledge_sources.md](agricultural_knowledge_sources.md) & [agricultural_sources.md](agricultural_sources.md) — Complete ICAR, DAC&FW SHC, FAO-56, USDA, ISO, ML, Vision & Hardware literature citations.
+- [API_REFERENCE.md](API_REFERENCE.md) & [DEPLOYMENT.md](DEPLOYMENT.md) — AgriN 3.0 endpoint table, Docker/Compose deployment & readiness probes.
 
 ---
 
 ## 4. Machine Learning, Data & Validation
 - [DATA_DICTIONARY.md](../DATA_DICTIONARY.md) — Canonical 12-parameter soil, IoT telemetry, satellite & decision schema reference.
 - [SYNTHETIC_DATA_DOCUMENTATION.md](../SYNTHETIC_DATA_DOCUMENTATION.md) — Faker + ICAR constrained synthetic farm generator & stress scenarios.
-- [model_card.md](model_card.md) — Random Forest classifier metrics, inputs, feature expectations, and failure modes.
+- [model_card.md](model_card.md) — Random Forest (`random_forest_v2`, `79.71%` acc across 23 crops) metrics, inputs, feature importances & failure modes.
+- [VISION_MODEL_CARD.md](VISION_MODEL_CARD.md) & [MODEL_TRAINING.md](MODEL_TRAINING.md) — AgriScan `MobileNetV3-Large` / `EfficientNet-B0` ONNX classifiers, calibration & PlantVillage/PlantDoc benchmarks.
 - [dataset_card.md](dataset_card.md) — Training dataset provenance, distribution bounds, and synthetic decoupling rules.
 - [MODEL_VALIDATION_REPORT.md](MODEL_VALIDATION_REPORT.md) & [model_validation.md](model_validation.md) — Cross-validation & model evaluation analysis.
 - [DATA_CONFIDENCE.md](DATA_CONFIDENCE.md) — 5-dimension confidence scoring (`completeness`, `freshness`, `geo`, `model`, `rules`).

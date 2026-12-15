@@ -1,6 +1,6 @@
 # 🌾 AgriN — Regenerative Agricultural Intelligence Network
 
-> **Navigation:** [Docs Hub](docs/README.md) · [System Status](SYSTEM_STATUS.md) · [Test Results](TEST_RESULTS.md) · [Implementation Report](IMPLEMENTATION_REPORT.md) · [Data Dictionary](DATA_DICTIONARY.md)
+> **Navigation:** [Docs Hub](docs/README.md) · [**Complete Formulas & Literature Reference**](docs/COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) · [System Status](SYSTEM_STATUS.md) · [Test Results](TEST_RESULTS.md) · [Implementation Report](IMPLEMENTATION_REPORT.md) · [Data Dictionary](DATA_DICTIONARY.md)
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/Frontend-React_19_+_Vite-61DAFB.svg?style=flat&logo=react)](https://reactjs.org/)
@@ -58,7 +58,7 @@ AgriN bridges field-level soil physics, hardware telemetry readiness, and eviden
                                                             | HTTP / JSON REST
                                                             v
 +---------------------------------------------------------------------------------------------------------------+
-|                                    FASTAPI BACKEND CORE ENGINE (13 ROUTERS)                                   |
+|                                    FASTAPI BACKEND CORE ENGINE (15 ROUTERS)                                   |
 |                                                                                                               |
 |  +------------------------+  +--------------------------+  +----------------------+  +---------------------+  |
 |  |   IoT & Telemetry      |  |  Expanded Crop Engine    |  |  Synthetic Engine    |  |  Hybrid Scoring     |  |
@@ -92,7 +92,7 @@ AgriN bridges field-level soil physics, hardware telemetry readiness, and eviden
 
 ```text
 Agrin/
-├── backend/                  # FastAPI core service (13 routers, SQLAlchemy, hybrid intelligence)
+├── backend/                  # FastAPI core service (15 routers, SQLAlchemy, hybrid intelligence)
 ├── frontend/                 # React 19 + Vite + Tailwind v4 app & Recharts ReportCharts suite
 ├── firmware/                 # PlatformIO ESP32 firmware, diagnostic bring-up & Wokwi virtual lab
 ├── hardware/                 # Bench assembly guides, HIL harness & Unit 01 commissioning dossier
@@ -112,7 +112,7 @@ Agrin/
 
 | Subsystem | Description | Documentation |
 | :--- | :--- | :--- |
-| **`backend/`** | FastAPI REST service (13 routers), hybrid ML + ICAR scorer, `X-Device-Token` IoT auth | [backend/README.md](backend/README.md) |
+| **`backend/`** | FastAPI REST service (15 routers), hybrid ML + ICAR scorer, AgriScan ONNX, Field Workspace & `X-Device-Token` auth | [backend/README.md](backend/README.md) |
 | **`frontend/`** | React 19 + Vite + Tailwind v4 editorial UI, interactive `ReportCharts.jsx` suite, EN/HI/MR i18n | [frontend/README.md](frontend/README.md) |
 | **`firmware/`** | AgriSense ESP32 PlatformIO firmware, analog bring-up safety gate & Wokwi simulator | [firmware/README.md](firmware/README.md) |
 | **`hardware/`** | Bench assembly checklists, HIL validation & Prototype Unit 01 commissioning logs | [hardware/README.md](hardware/README.md) |
@@ -125,9 +125,9 @@ Agrin/
 
 | Category | Core Documents |
 | :--- | :--- |
-| **Platform Entrypoints** | [README.md](README.md) · [docs/README.md](docs/README.md) · [SYSTEM_STATUS.md](SYSTEM_STATUS.md) |
+| **Platform Entrypoints** | [README.md](README.md) · [docs/README.md](docs/README.md) · [SYSTEM_STATUS.md](SYSTEM_STATUS.md) · [Complete Reference](docs/COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) |
 | **Verification & Audits** | [TEST_RESULTS.md](TEST_RESULTS.md) · [IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md) · [docs/reports/](docs/README.md#9-phase-completion--audit-archive-docsreports) |
-| **Data & Schemas** | [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [SYNTHETIC_DATA_DOCUMENTATION.md](SYNTHETIC_DATA_DOCUMENTATION.md) · [docs/model_card.md](docs/model_card.md) · [docs/dataset_card.md](docs/dataset_card.md) |
+| **Data & Schemas** | [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [SYNTHETIC_DATA_DOCUMENTATION.md](SYNTHETIC_DATA_DOCUMENTATION.md) · [docs/model_card.md](docs/model_card.md) · [docs/VISION_MODEL_CARD.md](docs/VISION_MODEL_CARD.md) · [docs/dataset_card.md](docs/dataset_card.md) |
 | **Hardware & Commissioning** | [hardware/README.md](hardware/README.md) · [hardware/commissioning/PHASE_03_1_COMPLETION_REPORT.md](hardware/commissioning/PHASE_03_1_COMPLETION_REPORT.md) |
 
 ---

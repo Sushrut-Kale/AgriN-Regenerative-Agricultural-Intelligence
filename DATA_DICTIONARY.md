@@ -1,6 +1,6 @@
 # 📖 AgriN — Agricultural, Sensor & Decision Data Dictionary
 
-> **Navigation:** [Root README](README.md) · [Data README](data/README.md) · [Hardware README](hardware/README.md) · [Docs Hub](docs/README.md) · [System Status](SYSTEM_STATUS.md)
+> **Navigation:** [Root README](README.md) · [**Formulas & Literature Reference**](docs/COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) · [Data README](data/README.md) · [Hardware README](hardware/README.md) · [Docs Hub](docs/README.md) · [System Status](SYSTEM_STATUS.md)
 
 This dictionary defines all agronomic, Soil Health Card (SHC), AgriSense IoT telemetry, remote-sensing index, and Farm Intelligence Report output entities used across AgriN.
 
@@ -44,9 +44,9 @@ Hardware assignments align with [firmware/include/pins.h](firmware/include/pins.
 | **`soil_temperature`** | °C | DS18B20 1-Wire (`GPIO 4`, 4.7 kΩ pull-up) | -10.0 – 65.0 °C | Filters DS18B20 `-127°C` fault & `85°C` transient codes |
 | **`soil_ph`** | pH | Glass probe board via ADS1115 `Ch 1` (`A1`) | 3.5 – 10.5 | Nernst temperature-compensated curve (pH 4.01 / 6.86 buffers) |
 | **`soil_ec`** | dS/m | EC board via ADS1115 `Ch 2` (`A2`) | 0.0 – 5.0 dS/m | 25°C normalized against `1413 µS/cm` KCl standard |
-| **`nitrogen`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 500 kg/ha | Marked `UNAVAILABLE` or `ESTIMATED` unless RS485 probe verified |
-| **`phosphorus`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 100 kg/ha | Marked `UNAVAILABLE` or `ESTIMATED` without physical NPK probe |
-| **`potassium`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 500 kg/ha | Marked `UNAVAILABLE` or `ESTIMATED` without physical NPK probe |
+| **`nitrogen`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 500 kg/ha | `mg/kg × 2.70` (ICAR `d=20 cm, ρ=1.35`); `UNAVAILABLE` unless probe verified |
+| **`phosphorus`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 100 kg/ha | `mg/kg × 2.70` (ICAR `d=20 cm, ρ=1.35`); `UNAVAILABLE` without physical probe |
+| **`potassium`** | kg/ha | RS485 Modbus (`RX 16 / TX 17 / DE_RE 27`) | 0 – 500 kg/ha | `mg/kg × 2.70` (ICAR `d=20 cm, ρ=1.35`); `UNAVAILABLE` without physical probe |
 | **`battery_voltage`** | V | `GPIO 34` (`100kΩ / 100kΩ` 1:2 divider) | 3.0 – 4.25 V | Li-ion OCV curve; `< 3.3V` triggers low-battery warning |
 | **`signal_rssi`** | dBm | ESP32 Wi-Fi RSSI | -120 – -30 dBm | Link quality monitoring (`≥ -65 dBm` strong) |
 
@@ -84,7 +84,8 @@ Key response blocks produced by `POST /api/analyze` and rendered by `Recommendat
 | :--- | :--- | :--- |
 | **`crop_suitability[]`** | `overall_score`, `ml_score`, `rule_score`, `soil_compatibility`, `weather_compatibility`, `water_compatibility`, `season_compatibility` | Blended `50%` ML + `50%` ICAR compatibility breakdown per cultivar |
 | **`soil_health`** | `status`, `score`, `component_scores`, `nutrient_status`, `chemical_properties`, `organic_matter`, `soil_constraints` | Comprehensive SHC diagnostic score and remediable deficiencies |
-| **`farm_resilience`** | `score`, `resilience_tier`, `components` (`soil_health`, `water_context`, `climate_context`, `crop_diversity`, `crop_suitability`), `weights` | 5-pillar biophysical resilience decoupled from data completeness |
+| **`farm_resilience`** | `score`, `resilience_tier`, `components` (`soil_health` `0.25`, `water_context` `0.25`, `climate_context` `0.20`, `crop_diversity` `0.15`, `crop_suitability` `0.15`) | 5-pillar biophysical resilience prototype decoupled from data completeness |
+| **`irrigation_intelligence`** | `status`, `urgency`, `field_capacity_pct`, `wilting_point_pct`, `depletion_threshold_pct`, `recommended_amount_mm`, `water_volume_liters` | FAO-56 TAW/MAD soil moisture trigger & `ETc = Kc × ET0` field water balance |
 | **`confidence` / `data_quality`** | `confidence_score`, `confidence_level`, `factors` (`completeness`, `freshness`, `geographic_precision`, `model_confidence`, `rule_coverage`), `metrics` | Assessment reliability and telemetry completeness metrics |
 | **`prioritized_advisories[]`** | `priority` (`CRITICAL` > `HIGH` > `MEDIUM` > `LOW`), `category`, `recommendation`, `trigger`, `reason` | Severity-ranked action queue |
 | **`regenerative_opportunities[]`** | `practice`, `confidence`, `trigger`, `why`, `objective` | Targeted soil carbon, moisture harvesting & ecological stewardship practices |

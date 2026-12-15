@@ -1,6 +1,6 @@
 # 🧭 AgriN — Canonical System Status Matrix
 
-> **Navigation:** [Root README](README.md) · [Test Results](TEST_RESULTS.md) · [Implementation Report](IMPLEMENTATION_REPORT.md) · [Docs Hub](docs/README.md) · [Hardware Hub](hardware/README.md)
+> **Navigation:** [Root README](README.md) · [**Complete Reference**](docs/COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) · [Test Results](TEST_RESULTS.md) · [Implementation Report](IMPLEMENTATION_REPORT.md) · [Docs Hub](docs/README.md) · [Hardware Hub](hardware/README.md)
 
 *Last Verified: November 26, 2026 | Backend Pytest: 176 Passed, 4 Failed (180 Collected) | Frontend Build: 2,409 Modules, Zero Errors (283ms)*
 
@@ -38,7 +38,7 @@
 | **ESP32 Bring-Up Firmware & Hardware Safety** | 🔵 **Stage A Unpowered Readiness** | `tests/test_firmware_diagnostics_unit.py` (`5/5` pass), [PHASE_03_1_COMPLETION_REPORT.md](hardware/commissioning/PHASE_03_1_COMPLETION_REPORT.md) | Analog sensing disabled by default via `HardwareBringup`; physical bench cold-check measurements remain `NOT MEASURED` pending multimeter verification. |
 | **Wokwi Virtual Sensor Lab** | 🟣 **Synthetic / Simulated** | [firmware/wokwi/README.md](firmware/wokwi/README.md) | Virtual ESP32 circuit (`diagram.json`, `wokwi.toml`, `main_simulation.cpp`) clearly badged in `DeviceMonitor.jsx` as `SIMULATED WOKWI LAB`. |
 | **Satellite Multi-Spectral Imagery (Sentinel-2)** | 🟠 **Partially integrated** | `tests/test_e2e_intelligence.py` | Provider abstraction and NDVI/NDMI/EVI computations implemented; Earth Observation feed clearly indicated when unlinked. |
-| **Plant Leaf Disease Vision Screening** | 🟠 **Partially integrated** | `tests/test_e2e_intelligence.py` | Screening triage flow implemented and explicitly disclosed when live vision inference model is not deployed. |
+| **Plant Leaf Disease Vision Screening (AgriScan)** | 🟠 **Pilot ONNX + Offline WASM Ready** | `docs/VISION_MODEL_CARD.md`, `tests/test_agrin_v3.py`, `tests/test_e2e_intelligence.py` | Pilot `MobileNetV3-Large` (`97.8%` PlantVillage) & `EfficientNet-B0` (`85.7%` PlantVillage) ONNX inference + temperature scaling + `MODEL_NOT_DEPLOYED` guardrail when artifacts absent; local weights not committed to Git. |
 | **Multi-Season Crop Rotation Planner** | 🟡 **Implemented (Software)** | `frontend/src/pages/CropPlanner.jsx` | 3-season rotation flow (Kharif → Rabi → Zaid) with nitrogen credit and water balance modeling. |
 | **Faker + ICAR Synthetic Data Engine** | 🟢 **Implemented & Tested** | `tests/test_synthetic_engine.py` | Generates synthetic farm profiles across 7 Indian soil orders with mandatory `is_synthetic=True` tagging. |
 | **BRICS Country-Neutral Interoperability** | 🟢 **Implemented & Tested** | `tests/test_brics_interop.py` | Canonical schema and EMBRAPA / South Africa adapters tested without India-only key assumptions. |

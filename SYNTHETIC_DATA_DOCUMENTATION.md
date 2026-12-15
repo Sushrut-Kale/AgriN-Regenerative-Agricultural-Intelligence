@@ -1,11 +1,12 @@
 # 🧬 AgriN — Synthetic Agronomic Data Engine Documentation
 
-> **Navigation:** [Root README](README.md) · [Data README](data/README.md) · [Data Dictionary](DATA_DICTIONARY.md) · [Docs Hub](docs/README.md)
+> **Navigation:** [Root README](README.md) · [Data README](data/README.md) · [Data Dictionary](DATA_DICTIONARY.md) · [**Complete Formulas & Literature Reference**](docs/COMPLETE_TECHNICAL_AND_SCIENTIFIC_REFERENCE.md) · [Docs Hub](docs/README.md)
 
-**Version:** `1.0`  
+**Version:** `2.1.0` (`data/synthetic/generated/data_manifest.json`)  
 **Engine Module:** `data/synthetic/scripts/synthetic_engine.py`  
 **CLI Interface:** `data/synthetic/scripts/run_synthetic_engine.py`  
 **API Endpoints:** `/api/synthetic/metadata`, `/api/synthetic/sample`, `/api/synthetic/scenarios`
+**Generated Corpus:** `500` records across `28` states, `54` crops, `seed=42` (`is_synthetic: true`)
 
 ---
 
@@ -66,6 +67,8 @@ Defined in `data/synthetic/profiles/seasonal_profiles.json`:
 | **`salinity_flash`** | `EC` spike to `3.8 dS/m`, soil `pH 8.6` | Tests gypsum amendments & salt-tolerant crops |
 | **`flash_flood`** | Soil moisture `94%` (anaerobic root zone) | Tests drainage alerts & waterlogging risk mitigation |
 | **`severe_zinc_deficiency`** | Zinc collapses to `0.18 ppm` (`< 0.6 ppm` cutoff) | Tests micronutrient alerts (Khaira / white bud) |
+
+Observed anomaly counts in `data/synthetic/generated/data_manifest.json` (`500` total records, `seed=42`): `NORMAL` (`466`), `SENSOR_DRIFT` (`6`), `WATERLOGGING` (`6`), `SALINITY_STRESS` (`5`), `SENSOR_STUCK` (`5`), `HEAT_STRESS` (`5`), `DROUGHT` (`4`), `NUTRIENT_DEFICIENCY` (`3`).
 
 ---
 
