@@ -31,17 +31,20 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup: init DB and pre-load ML model."""
-    print("FarmFriend AI — Starting up...")
+    print("FarmFriend AI — Starting up...", flush=True)
     init_db()
-    try:
-        from ml.predict import predictor
-        predictor.load()
-        print("ML model loaded successfully.")
-    except FileNotFoundError as e:
-        print(f"WARNING: {e}")
-        print("Run 'python data/scripts/build_training_dataset.py && python ml/train.py' first.")
+    if os.getenv("PRELOAD_ML_MODEL", "false").lower() in ("true", "1"):
+        try:
+            from ml.predict import predictor
+            predictor.load()
+            print("ML model loaded successfully.", flush=True)
+        except (FileNotFoundError, Exception) as e:
+            print(f"WARNING: ML model could not be pre-loaded: {e}", flush=True)
+            print("Falling back to rule-based and canonical biophysical agricultural intelligence.", flush=True)
+    else:
+        print("ML model pre-loading deferred to request time (fast startup).", flush=True)
     yield
-    print("FarmFriend AI — Shutting down.")
+    print("FarmFriend AI — Shutting down.", flush=True)
 
 
 app = FastAPI(
